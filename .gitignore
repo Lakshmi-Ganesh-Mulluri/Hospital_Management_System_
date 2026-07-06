@@ -1,0 +1,21 @@
+# Node modules
+**/node_modules/
+
+# Environment files
+**/.env
+
+# MongoDB database
+backend/src/data/db/
+
+# MongoDB WiredTiger files
+WiredTiger*
+journal/
+*.wt
+
+# Logs
+*.log
+
+# Build folders
+frontend/dist/
+dist/
+build/
