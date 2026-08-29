@@ -334,24 +334,24 @@ app.get("/api/doctors", async(req, res) => {
 // 🌍 External Routes (Optional)
 // =============================
 try {
-    app.use("/api/auth", require("./routes/auth"));
+    app.use("/api/auth", require("./src/routes/auth"));
     console.log("✅ Auth routes loaded");
-} catch {
-    console.warn("⚠️ Auth routes missing");
+} catch (error) {
+    console.warn("⚠️ Auth routes missing", error.message);
 }
 
 try {
-    app.use("/api/appointments", require("./routes/appointments"));
+    app.use("/api/appointments", require("./src/routes/appointments"));
     console.log("✅ Appointment routes loaded");
-} catch {
-    console.warn("⚠️ Appointment routes missing");
+} catch (error) {
+    console.warn("⚠️ Appointment routes missing", error.message);
 }
 
 try {
-    app.use("/api/users", require("./routes/users"));
+    app.use("/api/users", require("./src/routes/users"));
     console.log("✅ User routes loaded");
-} catch {
-    console.warn("⚠️ User routes missing");
+} catch (error) {
+    console.warn("⚠️ User routes missing", error.message);
 }
 
 // =============================

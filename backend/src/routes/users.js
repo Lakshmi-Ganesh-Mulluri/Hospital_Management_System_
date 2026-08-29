@@ -1,30 +1,21 @@
 const express = require('express');
+const User = require('../models/User');
 const router = express.Router();
 
-// Sample users data
-const users = [{
-        id: 1,
-        name: 'John Doe',
-        email: 'john@example.com',
-        role: 'Patient',
-        joinDate: '2024-01-01'
-    },
-    {
-        id: 2,
-        name: 'Admin User',
-        email: 'admin@medicare.com',
-        role: 'Administrator',
-        joinDate: '2024-01-01'
-    }
-];
-
 // Get all users
-router.get('/', (req, res) => {
-    res.json({
-        success: true,
-        data: users,
-        count: users.length
-    });
+router.get('/', async(req, res) => {
+    try {
+        const users = await User.find().select('-password');
+
+        res.json({
+            success: true,
+            data: users,
+            count: users.length
+        });
+    } catch (error) {
+        console.error('User fetch error:', error);
+        res.status(500).json({ success: false, message: 'Server Error' });
+    }
 });
 
 module.exports = router;
