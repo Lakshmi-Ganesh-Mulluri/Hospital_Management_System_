@@ -1,359 +1,285 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import doctor1 from "../assets/doctors/d1.png";
-import doctor2 from "../assets/doctors/d2.png";
-import doctor3 from "../assets/doctors/d3.png";
-import doctor4 from "../assets/doctors/d4.png";
-import doctor5 from "../assets/doctors/d5.png";
-import doctor6 from "../assets/doctors/d6.png";
+import { Video, Search, Calendar, Clock, CheckCircle2, Stethoscope } from 'lucide-react';
+import { api } from '../services/api';
+import { StatusBadge, EmptyState } from '../components/ui/DashboardShell';
+
+const TIME_SLOTS = ['09:00', '10:00', '11:00', '14:00', '15:00', '16:00'];
+
+const getDoctorDisplayName = (doctor) => {
+  if (!doctor) return 'Physician';
+  const first = doctor.userId?.firstName || '';
+  const last = doctor.userId?.lastName || '';
+  const full = `${first} ${last}`.trim();
+  return full ? `Dr. ${full}` : 'Physician';
+};
 
 const OnlineConsultation = () => {
+  const [doctors, setDoctors] = useState([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [consultationDate, setConsultationDate] = useState('');
   const [consultationTime, setConsultationTime] = useState('');
+  const [symptoms, setSymptoms] = useState('');
   const [search, setSearch] = useState('');
-  const [uploadedReport, setUploadedReport] = useState(null);
-  const [paymentDone, setPaymentDone] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const [meetingLink, setMeetingLink] = useState('');
-  const [openProfile, setOpenProfile] = useState(null);
   const [appointments, setAppointments] = useState([]);
 
-  // ✅ Doctor Data
-  const onlineDoctors = [
-    {
-      id: 1,
-      name: 'Dr. Sarah Chen',
-      specialization: 'Cardiology',
-      availability: ['09:00', '14:00', '16:00'],
-      fee: 99,
-      rating: 4.9,
-      image: doctor1,
-      languages: ['English', 'Mandarin'],
-      isOnline: true,
-      experience: '12 years',
-      education: 'MD - Cardiology, Harvard University'
-    },
-    {
-      id: 2,
-      name: 'Dr. Michael Rodriguez',
-      specialization: 'Neurology',
-      availability: ['08:00', '11:00', '15:00'],
-      fee: 120,
-      rating: 4.8,
-      image: doctor2,
-      languages: ['English', 'Spanish'],
-      isOnline: false,
-      experience: '15 years',
-      education: 'MD - Neurology, Stanford University'
-    },
-    {
-      id: 3,
-      name: 'Dr. Lisa Thompson',
-      specialization: 'Pediatrics',
-      availability: ['10:00', '13:00', '17:00'],
-      fee: 85,
-      rating: 4.9,
-      image: doctor4,
-      languages: ['English'],
-      isOnline: true,
-      experience: '9 years',
-      education: 'MD - Pediatrics, Johns Hopkins'
-    }
-  ];
-
-  // ✅ Generate random meeting link
-  const generateMeetingLink = () => {
-    const random = Math.random().toString(36).substring(7);
-    return `https://meet.telehealth.com/${random}`;
-  };
-
-  // ✅ Search doctor
-  const filteredDoctors = onlineDoctors.filter(doc =>
-    doc.name.toLowerCase().includes(search.toLowerCase()) ||
-    doc.specialization.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const handlePayment = () => {
-    setPaymentDone(true);
-    const link = generateMeetingLink();
-    setMeetingLink(link);
-    alert("✅ Payment Successful!");
-  };
-
-  const handleScheduleConsultation = (e) => {
-    e.preventDefault();
-    if (!paymentDone) return alert("⚠ Please complete payment!");
-
-    const newAppointment = {
-      id: Date.now(),
-      doctor: selectedDoctor.name,
-      specialization: selectedDoctor.specialization,
-      date: consultationDate,
-      time: consultationTime,
-      fee: selectedDoctor.fee,
-      link: meetingLink,
-      status: "Upcoming"
+  useEffect(() => {
+    let active = true;
+    const loadData = async () => {
+      setLoadingDoctors(true);
+      const [docs, appts] = await Promise.all([
+        api.getDoctors({ availableOnly: true }),
+        api.getAppointments(),
+      ]);
+      if (!active) return;
+      setDoctors(Array.isArray(docs) ? docs : []);
+      setAppointments(Array.isArray(appts) ? appts : []);
+      setLoadingDoctors(false);
     };
+    loadData();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    setAppointments([...appointments, newAppointment]);
+  const filteredDoctors = doctors.filter((doc) => {
+    const name = getDoctorDisplayName(doc).toLowerCase();
+    const spec = (doc.specialization || '').toLowerCase();
+    return name.includes(search.toLowerCase()) || spec.includes(search.toLowerCase());
+  });
 
-    alert(`✅ Appointment Confirmed with ${selectedDoctor.name}`);
-
-    setSelectedDoctor(null);
-    setConsultationDate('');
-    setConsultationTime('');
-    setPaymentDone(false);
+  const handleScheduleConsultation = async (e) => {
+    e.preventDefault();
+    setError('');
     setMeetingLink('');
-  };
 
-  const cancelAppointment = (id) => {
-    setAppointments(appointments.filter(a => a.id !== id));
+    if (!selectedDoctor || !consultationDate || !consultationTime) {
+      setError('Please select a doctor, date, and time slot.');
+      return;
+    }
+
+    setSubmitting(true);
+    const res = await api.createAppointment({
+      doctorId: selectedDoctor._id,
+      appointmentDate: consultationDate,
+      timeSlot: consultationTime,
+      consultationFee: selectedDoctor.consultationFee ?? 100,
+      symptoms: symptoms || 'Online Telehealth Consultation',
+    });
+
+    if (res.success) {
+      const code = Math.random().toString(36).slice(2, 10);
+      setMeetingLink(`https://meet.medicare.local/${code}`);
+      setConsultationDate('');
+      setConsultationTime('');
+      setSymptoms('');
+      const updated = await api.getAppointments();
+      setAppointments(Array.isArray(updated) ? updated : []);
+    } else {
+      setError(res.message || 'Could not schedule online consultation.');
+    }
+    setSubmitting(false);
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="container mx-auto px-4">
-        
-        <h1 className="text-4xl font-bold text-gray-800 text-center mb-6">Online Consultation</h1>
+    <div className="min-h-screen bg-slate-50 py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+            Telehealth Services
+          </p>
+          <h1 className="text-3xl font-bold text-slate-900 mt-1">Online Consultation</h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Schedule a secure remote video consultation with an available MediCare+ specialist.
+          </p>
+        </div>
 
-        {/* ✅ Search */}
-        <input
-          type="text"
-          placeholder="Search doctor or specialization..."
-          className="w-full border p-3 rounded-xl mb-6 shadow-sm"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          
-          {/* Doctors List */}
-          <div className="lg:col-span-2">
-            <div className="bg-white rounded-2xl shadow-lg p-6">
-              <h2 className="text-2xl font-semibold mb-4">Available Doctors</h2>
-
-              {filteredDoctors.length === 0 && (
-                <p className="text-gray-500">No doctor found 😔</p>
-              )}
-
-              {filteredDoctors.map(doctor => (
-                <div key={doctor.id} className="border rounded-xl p-5 mb-4 hover:shadow-md transition">
-                  
-                  <div className="flex items-center gap-4">
-                    {/* ✅ FIXED: Using img tag instead of text */}
-                    <div className="flex-shrink-0">
-                      <img 
-                        src={doctor.image} 
-                        alt={doctor.name}
-                        className="w-16 h-16 rounded-full object-cover border-2 border-blue-200"
-                      />
-                    </div>
-
-                    <div className="flex-grow">
-                      <h3
-                        className="font-bold text-xl cursor-pointer hover:text-blue-600"
-                        onClick={() => setOpenProfile(doctor)}
-                      >
-                        {doctor.name}
-                      </h3>
-                      <p className="text-blue-600">{doctor.specialization}</p>
-                      <p className="text-sm text-gray-600">⭐ {doctor.rating}</p>
-
-                      <p className="text-sm flex items-center">
-                        <span className={`h-3 w-3 rounded-full mr-2 ${doctor.isOnline ? 'bg-green-500' : 'bg-red-500'}`}></span>
-                        {doctor.isOnline ? 'Online' : 'Offline'}
-                      </p>
-                    </div>
-
-                    <button
-                      onClick={() => setSelectedDoctor(doctor)}
-                      className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 whitespace-nowrap"
-                    >
-                      Schedule
-                    </button>
-                  </div>
-                </div>
-              ))}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Available Doctors */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search available specialists..."
+                  className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
             </div>
+
+            {loadingDoctors ? (
+              <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+                Loading available specialists...
+              </div>
+            ) : filteredDoctors.length === 0 ? (
+              <EmptyState
+                icon={Stethoscope}
+                title="No online specialists available"
+                description="Adjust your search filter or check back shortly."
+              />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {filteredDoctors.map((doc) => {
+                  const selected = selectedDoctor?._id === doc._id;
+                  return (
+                    <button
+                      key={doc._id}
+                      type="button"
+                      onClick={() => setSelectedDoctor(doc)}
+                      className={`text-left bg-white rounded-xl border p-5 space-y-2 transition-colors ${
+                        selected
+                          ? 'border-sky-600 ring-2 ring-sky-100'
+                          : 'border-slate-200 hover:border-sky-300'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <h3 className="font-semibold text-slate-900">
+                            {getDoctorDisplayName(doc)}
+                          </h3>
+                          <p className="text-xs font-medium text-sky-700">{doc.specialization}</p>
+                        </div>
+                        <StatusBadge status="Available" />
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {doc.qualification || 'MD'} &bull; {doc.experience} yrs experience
+                      </p>
+                      <p className="text-sm font-semibold text-slate-900 pt-1">
+                        Fee: ${doc.consultationFee ?? 100}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Booking Section */}
-          <div className="bg-white p-6 rounded-xl shadow-lg sticky top-4">
-            <h2 className="text-2xl font-semibold mb-6">
-              {selectedDoctor ? `Schedule with ${selectedDoctor.name}` : "Select a Doctor"}
-            </h2>
+          {/* Booking Form */}
+          <div className="lg:col-span-5 space-y-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-sky-50 text-sky-600">
+                  <Video className="w-5 h-5" />
+                </div>
+                <h2 className="text-lg font-semibold text-slate-900">Schedule Video Visit</h2>
+              </div>
 
-            {selectedDoctor && (
+              {error && (
+                <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">
+                  {error}
+                </div>
+              )}
+
+              {meetingLink && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-sm text-emerald-900 space-y-1">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Consultation Scheduled</span>
+                  </div>
+                  <p className="text-xs break-all">
+                    Video Room Link: <span className="font-mono underline">{meetingLink}</span>
+                  </p>
+                </div>
+              )}
+
               <form onSubmit={handleScheduleConsultation} className="space-y-4">
-
-                <div className="bg-blue-50 p-4 rounded-lg flex items-center gap-4">
-                  {/* ✅ FIXED: Doctor image in booking section */}
-                  <img 
-                    src={selectedDoctor.image} 
-                    alt={selectedDoctor.name}
-                    className="w-12 h-12 rounded-full object-cover"
-                  />
-                  <div>
-                    <strong className="text-lg">{selectedDoctor.name}</strong><br />
-                    <span className="text-blue-600">{selectedDoctor.specialization}</span><br />
-                    <span className="text-green-600 font-semibold">Fee: ${selectedDoctor.fee}</span>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Selected Specialist
+                  </label>
+                  <div className="px-3.5 py-2.5 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-800">
+                    {selectedDoctor
+                      ? `${getDoctorDisplayName(selectedDoctor)} (${selectedDoctor.specialization})`
+                      : 'Select a doctor from the list'}
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Date *</label>
                   <input
                     type="date"
-                    className="border p-3 rounded-lg w-full"
+                    required
+                    min={new Date().toISOString().split('T')[0]}
                     value={consultationDate}
                     onChange={(e) => setConsultationDate(e.target.value)}
-                    required
+                    disabled={submitting}
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Time</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Time Slot *
+                  </label>
                   <select
-                    className="border p-3 rounded-lg w-full"
+                    required
                     value={consultationTime}
                     onChange={(e) => setConsultationTime(e.target.value)}
-                    required
+                    disabled={submitting}
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500"
                   >
-                    <option value="">Select Time</option>
-                    {selectedDoctor.availability.map(t => (
-                      <option key={t} value={t}>{t}</option>
+                    <option value="">Choose time slot</option>
+                    {TIME_SLOTS.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
                     ))}
                   </select>
                 </div>
 
-                {!paymentDone ? (
-                  <button
-                    type="button"
-                    onClick={handlePayment}
-                    className="w-full bg-green-600 text-white py-3 rounded-lg font-bold hover:bg-green-700 transition"
-                  >
-                    Pay ${selectedDoctor.fee}
-                  </button>
-                ) : (
-                  <p className="text-green-600 font-bold text-center">✅ Payment Done</p>
-                )}
-
-                {meetingLink && (
-                  <div className="bg-green-50 p-3 rounded-lg">
-                    <p className="text-sm text-green-800 font-semibold">Meeting Link:</p>
-                    <a 
-                      href={meetingLink} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-blue-600 underline text-sm break-all"
-                    >
-                      {meetingLink}
-                    </a>
-                  </div>
-                )}
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Consultation Notes
+                  </label>
+                  <textarea
+                    rows="2"
+                    value={symptoms}
+                    onChange={(e) => setSymptoms(e.target.value)}
+                    disabled={submitting}
+                    placeholder="Reason for video visit..."
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
 
                 <button
                   type="submit"
-                  disabled={!paymentDone}
-                  className={`w-full py-3 rounded-lg font-bold transition ${
-                    paymentDone 
-                      ? 'bg-blue-600 text-white hover:bg-blue-700' 
-                      : 'bg-gray-400 text-gray-200 cursor-not-allowed'
-                  }`}
+                  disabled={submitting || !selectedDoctor}
+                  className="w-full min-h-[44px] bg-sky-600 text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-sky-700 transition-colors disabled:opacity-50"
                 >
-                  Confirm Appointment
+                  {submitting ? 'Scheduling...' : 'Confirm Online Consultation'}
                 </button>
-
               </form>
+            </div>
+
+            {appointments.length > 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                <h3 className="text-sm font-semibold text-slate-900">Recent Bookings</h3>
+                <div className="space-y-2">
+                  {appointments.slice(0, 3).map((appt) => (
+                    <div
+                      key={appt._id}
+                      className="text-xs flex items-center justify-between py-2 border-b border-slate-100 last:border-0"
+                    >
+                      <span className="flex items-center gap-1.5 text-slate-700">
+                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                        {new Date(appt.appointmentDate).toLocaleDateString()} &bull;{' '}
+                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                        {appt.timeSlot}
+                      </span>
+                      <StatusBadge status={appt.status} />
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
         </div>
-
-        {/* ✅ Appointment List */}
-        <div className="bg-white mt-12 p-6 rounded-xl shadow-lg">
-          <h2 className="text-2xl font-bold mb-4">Scheduled Appointments</h2>
-
-          {appointments.length === 0 && (
-            <p className="text-gray-500">No appointments scheduled.</p>
-          )}
-
-          {appointments.map(app => (
-            <div
-              key={app.id}
-              className="border rounded-lg p-4 mb-3 flex justify-between items-center hover:bg-gray-50 transition"
-            >
-              <div>
-                <p className="font-bold text-lg">{app.doctor} ({app.specialization})</p>
-                <p className="text-gray-600">{app.date} at {app.time}</p>
-                <p className="text-green-600 font-semibold">Fee: ${app.fee}</p>
-                <a 
-                  href={app.link} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="text-blue-600 underline text-sm inline-block mt-1"
-                >
-                  Join Meeting
-                </a>
-              </div>
-
-              <button
-                onClick={() => cancelAppointment(app.id)}
-                className="text-red-600 font-bold hover:underline hover:text-red-700 transition"
-              >
-                Cancel
-              </button>
-            </div>
-          ))}
-        </div>
-
-        {/* ✅ Doctor Profile Modal */}
-        {openProfile && (
-          <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-xl p-6 max-w-md w-full">
-              <div className="flex items-center gap-4 mb-4">
-                {/* ✅ FIXED: Doctor image in modal */}
-                <img 
-                  src={openProfile.image} 
-                  alt={openProfile.name}
-                  className="w-20 h-20 rounded-full object-cover border-2 border-blue-300"
-                />
-                <div>
-                  <h2 className="text-2xl font-bold">{openProfile.name}</h2>
-                  <p className="text-blue-600 font-semibold">{openProfile.specialization}</p>
-                  <p className="text-sm text-gray-600">⭐ {openProfile.rating} Rating</p>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p><strong>Experience:</strong> {openProfile.experience}</p>
-                <p><strong>Education:</strong> {openProfile.education}</p>
-                <p><strong>Languages:</strong> {openProfile.languages.join(', ')}</p>
-                <p><strong>Status:</strong> 
-                  <span className={`ml-2 ${openProfile.isOnline ? 'text-green-600' : 'text-red-600'}`}>
-                    {openProfile.isOnline ? '🟢 Online' : '🔴 Offline'}
-                  </span>
-                </p>
-                <p><strong>Consultation Fee:</strong> ${openProfile.fee}</p>
-              </div>
-
-              <div className="mt-6 flex gap-3">
-                <button
-                  onClick={() => setSelectedDoctor(openProfile)}
-                  className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition"
-                >
-                  Book Appointment
-                </button>
-                <button
-                  className="flex-1 bg-gray-500 text-white py-2 rounded-lg hover:bg-gray-600 transition"
-                  onClick={() => setOpenProfile(null)}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
       </div>
     </div>
   );

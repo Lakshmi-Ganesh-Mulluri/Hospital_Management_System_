@@ -1,275 +1,101 @@
-# Hospital Management System (HMS)
+# MediCare+ Hospital Management System (HMS)
 
-A full-stack web application for managing hospital operations, including patient management, doctor scheduling, appointments, and online consultations.
+Full-stack Hospital Management System built with **React 19 + Vite + Tailwind CSS** (`frontend/`) and **Express + MongoDB/Mongoose 8** (`backend/`).
 
-## 📋 Table of Contents
+## Quick Start
 
-- [Features](#features)
-- [Project Structure](#project-structure)
-- [Tech Stack](#tech-stack)
-- [Prerequisites](#prerequisites)
-- [Installation](#installation)
-- [Running the Application](#running-the-application)
-- [Project Features](#project-features)
-- [API Endpoints](#api-endpoints)
-- [Database](#database)
+### 1. Start MongoDB
 
-## ✨ Features
-
-- **Patient Management**: Register and manage patient profiles
-- **Doctor Management**: Maintain doctor information and schedules
-- **Appointment Booking**: Schedule and track appointments
-- **Staff Management**: Manage hospital staff
-- **Online Consultation**: Facilitate remote consultations
-- **Pharmacy Management**: Manage medicines and prescriptions
-- **User Authentication**: Secure login and registration
-- **Role-based Access**: Different dashboards for patients, doctors, and admins
-- **Feedback System**: Collect patient feedback
-- **Responsive Design**: Mobile-friendly interface
-
-## 📁 Project Structure
-
-```
-hospital/
-├── backend/                 # Node.js Express server
-│   ├── src/
-│   │   ├── models/         # Database schemas
-│   │   ├── routes/         # API routes
-│   │   ├── middleware/     # Authentication & middleware
-│   │   ├── seed/           # Database seeding scripts
-│   │   └── data/           # Local database storage
-│   ├── server.js           # Main server file
-│   ├── package.json        # Backend dependencies
-│   └── tailwind.config.js  # Tailwind CSS configuration
-│
-├── frontend/               # React + Vite application
-│   ├── src/
-│   │   ├── components/     # Reusable React components
-│   │   ├── pages/          # Page components
-│   │   ├── services/       # API service layer
-│   │   ├── assets/         # Images and static files
-│   │   ├── App.jsx         # Main App component
-│   │   └── Main.jsx        # Entry point
-│   ├── package.json        # Frontend dependencies
-│   └── vite.config.js      # Vite configuration
-│
-└── README.md               # Project documentation
-```
-
-## 🛠 Tech Stack
-
-### Backend
-- **Node.js** - JavaScript runtime
-- **Express.js** - Web application framework
-- **MongoDB** - NoSQL database
-- **Tailwind CSS** - Utility-first CSS framework
-- **PostCSS** - CSS transformation
-
-### Frontend
-- **React** - UI library
-- **Vite** - Frontend build tool and dev server
-- **Tailwind CSS** - Responsive styling
-- **JavaScript (ES6+)** - Programming language
-
-## 📋 Prerequisites
-
-Before you begin, ensure you have the following installed:
-
-- **Node.js** (v14 or higher) - [Download here](https://nodejs.org/)
-- **npm** (comes with Node.js) or **yarn**
-- **MongoDB** (local or cloud instance like MongoDB Atlas)
-- **Git** - For version control
-
-## 🚀 Installation
-
-### 1. Clone the Repository
 ```bash
-git clone <repository-url>
-cd hospital
+docker compose up -d
 ```
 
-### 2. Install Backend Dependencies
+This starts MongoDB 7 with a persistent named volume (`mongo_data`).
+
+### 2. Configure Environment Variables
+
+Copy the example env files and fill in real values:
+
 ```bash
-cd backend
-npm install
+cp backend/.env.example backend/src/.env
+cp frontend/.env.example frontend/.env
 ```
 
-### 3. Configure Environment Variables
-Create a `.env` file in the `backend/` directory:
-```env
-PORT=5000
-MONGODB_URI=mongodb://localhost:27017/hospital
-NODE_ENV=development
-JWT_SECRET=your_secret_key_here
-```
+Generate a strong `JWT_SECRET` (at least 32 characters; the server refuses to start otherwise):
 
-### 4. Install Frontend Dependencies
 ```bash
-cd ../frontend
-npm install
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-## ▶️ Running the Application
+### 3. Install Dependencies & Run
 
-### Start the Backend Server
 ```bash
-cd backend
-npm start
-```
-The server will run on `http://localhost:5000`
+# Backend (http://localhost:8080)
+npm --prefix backend install
+npm --prefix backend run dev
 
-### Start the Frontend Development Server (in a new terminal)
-```bash
-cd frontend
-npm run dev
-```
-The frontend will run on `http://localhost:5173` (or another available port)
-
-### Seed the Database (Optional)
-To populate the database with initial data:
-```bash
-cd backend
-npm run seed
+# Frontend (http://localhost:5173)
+npm --prefix frontend install
+npm --prefix frontend run dev
 ```
 
-## 🎯 Project Features
+## Environment Variables
 
-### User Roles
-- **Admin**: Full system access, manage users and staff
-- **Doctor**: View appointments, manage schedules, provide consultations
-- **Patient**: Book appointments, view medical records, online consultations
-- **Staff**: Manage operations and assist with administrative tasks
+### Backend (`backend/src/.env`)
 
-### Core Modules
+| Variable | Required | Description |
+| --- | --- | --- |
+| `MONGODB_URI` | Yes | MongoDB connection string (default `mongodb://127.0.0.1:27017/MediCareDB`) |
+| `JWT_SECRET` | Yes | Signing secret (**minimum 32 characters**; server exits on startup if invalid) |
+| `PORT` | No | Server port (default `8080`) |
+| `ALLOWED_ORIGINS` | Yes | Comma-separated allowed CORS origins (e.g. `http://localhost:5173`) |
+| `FRONTEND_URL` | No | Base URL used in password reset links |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | No | Nodemailer SMTP config (links log to console in dev when omitted) |
+| `SENTRY_DSN` | No | Sentry error tracking DSN (disabled when empty; scrubs bodies, tokens, health data) |
+| `LOG_LEVEL` | No | Pino log level (`info`, `warn`, `error`, `debug`, `silent`) |
 
-1. **Authentication & Authorization**
-   - User login and registration
-   - Role-based access control
-   - Secure password management
+### Frontend (`frontend/.env`)
 
-2. **Patient Management**
-   - Patient profile creation and updates
-   - Medical history tracking
-   - Appointment management
+| Variable | Required | Description |
+| --- | --- | --- |
+| `VITE_API_URL` | No | Backend origin without `/api` (default `http://localhost:8080`) |
+| `VITE_SENTRY_DSN` | No | Sentry browser DSN (disabled when empty; scrubs bodies, tokens, health data) |
+| `VITE_ANALYTICS_ENABLED` | No | Set to `true` to enable consent-gated Plausible analytics |
+| `VITE_PLAUSIBLE_DOMAIN` | No | Domain configured in Plausible |
 
-3. **Doctor Management**
-   - Doctor profiles and credentials
-   - Schedule management
-   - Appointment tracking
+## Scripts
 
-4. **Appointments**
-   - Book appointments with doctors
-   - View appointment history
-   - Appointment status tracking
+| Command | Purpose |
+| --- | --- |
+| `npm --prefix backend start` | Start backend server (`node src/server.js`) |
+| `npm --prefix backend run dev` | Start backend with `nodemon` |
+| `node backend/src/tests/security.test.js` | Run backend security verification suite |
+| `npm --prefix frontend run dev` | Start Vite dev server |
+| `npm --prefix frontend run build` | Build production frontend bundle |
+| `npm --prefix frontend run lint` | Lint frontend code |
+| `./scripts/backup.sh` | Create timestamped gzip MongoDB backup (retains last 14) |
 
-5. **Online Consultation**
-   - Remote consultations
-   - Video/chat integration ready
-   - Prescription management
+## Key Features & Endpoints
 
-6. **Pharmacy**
-   - Medicine inventory
-   - Prescription fulfillment
-   - Medicine search
+- **Auth**: `POST /api/auth/register` (public patient, doctor, and staff signup — **no email verification**), `POST /api/auth/login` (rate-limited, 15m access token + httpOnly refresh cookie; role is always taken from the database), `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/admin/users` (admin-only doctor/staff provisioning with extra profile fields), `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/onboarding/complete`, `DELETE /api/auth/account`
+- **Resources**: `/api/doctors` (public listing, filter with `availableOnly=true` and `specialization`), `/api/appointments` (authenticated + ownership enforced; double-booking the same doctor/slot returns `409`), `/api/patients`, `/api/users`, `/api/staff`
+- **Role dashboards**: patients → `/patient-dashboard`, doctors → `/doctor-dashboard`, staff → `/staff-dashboard`, admins → `/admin-dashboard`. Login always redirects using the account's stored `userType`, not the role selected on the form (a mismatch is rejected).
+- **Health**: `GET /health` returns `200` (`database: "Connected"`) or `503` (`database: "Disconnected"`)
 
-7. **Feedback & Support**
-   - Patient feedback collection
-   - Support tickets
-   - Contact management
+## Backups & Restore
 
-## 📡 API Endpoints
+See [scripts/restore.md](scripts/restore.md) for manual backups, restore instructions, cron / Docker Compose / GitHub Actions scheduling, and MongoDB Atlas backup settings.
 
-### Authentication
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - User login
+## Deployment Checklist
 
-### Users
-- `GET /api/users` - Get all users
-- `GET /api/users/:id` - Get user by ID
-- `PUT /api/users/:id` - Update user
-- `DELETE /api/users/:id` - Delete user
-
-### Patients
-- `GET /api/patients` - Get all patients
-- `POST /api/patients` - Create new patient
-- `GET /api/patients/:id` - Get patient by ID
-- `PUT /api/patients/:id` - Update patient
-
-### Doctors
-- `GET /api/doctors` - Get all doctors
-- `POST /api/doctors` - Create new doctor
-- `GET /api/doctors/:id` - Get doctor by ID
-- `PUT /api/doctors/:id` - Update doctor
-
-### Appointments
-- `GET /api/appointments` - Get all appointments
-- `POST /api/appointments` - Create appointment
-- `GET /api/appointments/:id` - Get appointment by ID
-- `PUT /api/appointments/:id` - Update appointment
-- `DELETE /api/appointments/:id` - Cancel appointment
-
-### Staff
-- `GET /api/staff` - Get all staff
-- `POST /api/staff` - Create staff member
-- `PUT /api/staff/:id` - Update staff
-
-## 💾 Database
-
-The project uses **MongoDB** for data storage. The database includes the following collections:
-
-- **Users** - System users (patients, doctors, staff, admin)
-- **Patients** - Patient information and medical records
-- **Doctors** - Doctor profiles and specializations
-- **Appointments** - Appointment records
-- **Staff** - Staff member information
-- **Medicines** - Pharmacy inventory
-
-## 📝 Development Guidelines
-
-### Code Structure
-- Keep components modular and reusable
-- Follow React best practices
-- Use middleware for authentication
-- Organize API routes by feature
-
-### Running Tests
-```bash
-# Backend tests (if configured)
-cd backend
-npm test
-
-# Frontend tests (if configured)
-cd frontend
-npm test
-```
-
-## 🤝 Contributing
-
-1. Create a new branch for your feature
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
-
-2. Commit your changes
-   ```bash
-   git commit -m "Add your commit message"
-   ```
-
-3. Push to your branch
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-
-4. Create a Pull Request
-
-## 📄 License
-
-This project is open-source and available under the MIT License.
-
-## 📧 Support
-
-For support, email support@hospital-management.com or create an issue in the repository.
-
----
-
-**Happy Coding!** 🚀
+- [ ] Set a unique 32+ character `JWT_SECRET` in production secrets.
+- [ ] Set `NODE_ENV=production` so refresh cookies are marked `Secure`.
+- [ ] Restrict `ALLOWED_ORIGINS` to your production HTTPS domain(s).
+- [ ] Set `FRONTEND_URL` to your production HTTPS URL.
+- [ ] Configure real SMTP credentials for password reset emails.
+- [ ] Enable MongoDB Atlas Cloud Backup (or scheduled `./scripts/backup.sh`).
+- [ ] Have qualified legal counsel review `/privacy` and `/terms`.
+- [ ] Provision initial `admin` account directly in DB — public signup cannot create `admin` accounts.
+- [ ] Public doctor signup creates a live Doctor profile (`isAvailable: true`) so patients can search and book immediately. Use `PUT /api/doctors/availability` to mark a physician unavailable.
+- [ ] Configure `SENTRY_DSN` / `VITE_SENTRY_DSN` if error monitoring is desired.
+- [ ] Monitor `GET /health` from your uptime checker / load balancer.

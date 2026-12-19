@@ -1,35 +1,55 @@
 const jwt = require("jsonwebtoken");
-// ✅ Verify token exists & valid
-const authenticateToken = (req, res, next) => {
+const User = require("../models/User");
+const { getJwtSecret } = require("../config/env");
+
+const authenticate = async (req, res, next) => {
     const header = req.headers.authorization;
-    if (!header) return res.status(401).json({ message: "No token provided" });
+    if (!header || !header.startsWith("Bearer ")) {
+        return res.status(401).json({ success: false, message: "Access denied. No token provided." });
+    }
 
     const token = header.split(" ")[1];
+    if (!token) {
+        return res.status(401).json({ success: false, message: "Access denied. No token provided." });
+    }
 
-    jwt.verify(token, process.env.JWT_SECRET || "medicare_secret_key_2024", (err, user) => {
-        if (err) return res.status(403).json({ message: "Invalid token" });
+    try {
+        const decoded = jwt.verify(token, getJwtSecret());
+        if (decoded.type === "refresh") {
+            return res.status(401).json({ success: false, message: "Invalid token type." });
+        }
 
-        req.user = user;
+        const user = await User.findById(decoded.userId).select("email userType");
+        if (!user) {
+            return res.status(401).json({ success: false, message: "User not found." });
+        }
+
+        // Role always comes from the live database record, never from a forged/stale JWT claim
+        req.user = {
+            userId: user._id,
+            email: user.email,
+            userType: user.userType,
+            type: "access",
+        };
         next();
-    });
+    } catch (err) {
+        return res.status(401).json({ success: false, message: "Invalid or expired token." });
+    }
 };
 
-// ✅ Role Middleware
-const patientOnly = (req, res, next) => {
-    if (req.user.userType !== "patient") return res.status(403).json({ message: "Patients only" });
-    next();
+const authorize = (...roles) => {
+    return (req, res, next) => {
+        if (!req.user) {
+            return res.status(401).json({ success: false, message: "Authentication required." });
+        }
+
+        const userRole = req.user.userType;
+        if (!roles.includes(userRole)) {
+            return res.status(403).json({ success: false, message: "Access denied. Insufficient permissions." });
+        }
+
+        next();
+    };
 };
 
-const doctorOnly = (req, res, next) => {
-    if (req.user.userType !== "doctor" && req.user.userType !== "admin")
-        return res.status(403).json({ message: "Doctors only" });
-    next();
-};
-
-const staffOnly = (req, res, next) => {
-    if (req.user.userType !== "staff" && req.user.userType !== "admin")
-        return res.status(403).json({ message: "Staff only" });
-    next();
-};
-
-module.exports = { authenticateToken, patientOnly, doctorOnly, staffOnly };
+module.exports = { authenticate, authorize };

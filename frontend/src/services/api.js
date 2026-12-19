@@ -1,224 +1,257 @@
 // src/services/api.js
-const API_BASE_URL = 'http://localhost:8080/api';
+const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
+const API_BASE_URL = `${API_ORIGIN}/api`;
 
-// Helper function to get auth token
-const getAuthToken = () => {
-    return localStorage.getItem('token');
+const getAuthToken = () => localStorage.getItem('token');
+
+let unauthorizedHandler = null;
+export const setUnauthorizedHandler = (handler) => {
+    unauthorizedHandler = handler;
 };
 
-// Helper function to get auth headers
-const getAuthHeaders = () => {
+let refreshPromise = null;
+
+const tryRefreshToken = async () => {
+    if (!refreshPromise) {
+        refreshPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+        })
+            .then(async (res) => {
+                if (!res.ok) return null;
+                const data = await res.json().catch(() => null);
+                if (data?.success && data.token) {
+                    localStorage.setItem('token', data.token);
+                    if (data.user) {
+                        localStorage.setItem('user', JSON.stringify(data.user));
+                    }
+                    return data.token;
+                }
+                return null;
+            })
+            .catch(() => null)
+            .finally(() => {
+                refreshPromise = null;
+            });
+    }
+    return refreshPromise;
+};
+
+const clearSessionAndRedirect = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    if (typeof unauthorizedHandler === 'function') {
+        unauthorizedHandler('Session expired, please log in again');
+    } else if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        window.location.href = '/login';
+    }
+};
+
+// Shared request helper: JSON parsing, Authorization header, server error propagation, and 401 handling
+const request = async (path, options = {}, { useBaseUrl = true, skipAuthRefresh = false, _retried = false } = {}) => {
+    const url = useBaseUrl ? `${API_BASE_URL}${path}` : path;
     const token = getAuthToken();
-    return {
+
+    const headers = {
         'Content-Type': 'application/json',
-        ...(token && { 'Authorization': `Bearer ${token}` })
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...(options.headers || {}),
     };
+
+    let response;
+    try {
+        response = await fetch(url, {
+            ...options,
+            headers,
+            credentials: 'include',
+        });
+    } catch (error) {
+        console.error(`Network error for ${url}:`, error);
+        return {
+            success: false,
+            networkError: true,
+            message: 'Network error. Please check your connection and try again.',
+        };
+    }
+
+    let data = null;
+    try {
+        const text = await response.text();
+        data = text ? JSON.parse(text) : {};
+    } catch {
+        data = {};
+    }
+
+    if (response.status === 401 && !skipAuthRefresh) {
+        if (!_retried) {
+            const newToken = await tryRefreshToken();
+            if (newToken) {
+                return request(path, options, { useBaseUrl, skipAuthRefresh, _retried: true });
+            }
+        }
+        clearSessionAndRedirect();
+        return {
+            success: false,
+            status: 401,
+            message: data?.message || 'Session expired, please log in again',
+        };
+    }
+
+    if (!response.ok) {
+        return {
+            success: false,
+            status: response.status,
+            message: data?.message || `Request failed with status ${response.status}`,
+            ...(data?.errors && { errors: data.errors }),
+        };
+    }
+
+    return data;
 };
 
-// Main API object
 export const api = {
-    // Test backend connection
-    testConnection: async() => {
-        try {
-            const response = await fetch(`${API_BASE_URL}`);
-            return response.json();
-        } catch (error) {
-            console.error('Backend connection failed:', error);
-            return { message: 'Backend connection failed' };
-        }
+    testConnection: async () => {
+        const data = await request('', {}, { skipAuthRefresh: true });
+        return data.networkError ? { message: 'Backend connection failed' } : data;
     },
 
-    // Health check
-    healthCheck: async() => {
-        try {
-            const response = await fetch(`http://localhost:8080/health`);
-            return response.json();
-        } catch (error) {
-            console.error('Health check failed:', error);
-            return { status: 'Error' };
-        }
+    healthCheck: async () => {
+        const data = await request(`${API_ORIGIN}/health`, {}, { useBaseUrl: false, skipAuthRefresh: true });
+        return data.networkError ? { status: 'Error' } : data;
     },
 
-    // 🔥 FIXED: Auth routes - changed from /api/auth/login to /api/login
-    login: async(credentials) => {
-        try {
-            console.log('🔐 Frontend: Calling login endpoint:', `${API_BASE_URL}/login`);
-            const response = await fetch(`${API_BASE_URL}/login`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(credentials),
-            });
+    // Auth routes
+    login: async (credentials) =>
+        request(
+            '/auth/login',
+            { method: 'POST', body: JSON.stringify(credentials) },
+            { skipAuthRefresh: true }
+        ),
 
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
+    register: async (userData) =>
+        request(
+            '/auth/register',
+            { method: 'POST', body: JSON.stringify(userData) },
+            { skipAuthRefresh: true }
+        ),
 
-            return response.json();
-        } catch (error) {
-            console.error('Login failed:', error);
-            return { success: false, message: 'Login failed - network error' };
+    getCurrentUser: async () => {
+        if (!getAuthToken()) {
+            return { success: false, message: 'No token found' };
         }
+        return request('/auth/me', { method: 'GET' });
     },
 
-    register: async(userData) => {
+    logout: async () => {
         try {
-            console.log('🔐 Frontend: Calling register endpoint:', `${API_BASE_URL}/register`);
-            const response = await fetch(`${API_BASE_URL}/register`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(userData),
-            });
-
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-
-            return response.json();
-        } catch (error) {
-            console.error('Registration failed:', error);
-            return { success: false, message: 'Registration failed - network error' };
-        }
-    },
-
-    getCurrentUser: async() => {
-        try {
-            const token = getAuthToken();
-            if (!token) {
-                return { success: false, message: 'No token found' };
-            }
-
-            // Note: This endpoint might not exist in your current backend
-            const response = await fetch(`${API_BASE_URL}/auth/me`, {
-                method: 'GET',
-                headers: getAuthHeaders(),
-            });
-            return response.json();
-        } catch (error) {
-            console.error('Get current user failed:', error);
-            return { success: false, message: 'Failed to get user data' };
-        }
-    },
-
-    logout: async() => {
-        try {
-            // Remove token from localStorage (client-side logout)
+            await request('/auth/logout', { method: 'POST' }, { skipAuthRefresh: true });
+        } finally {
             localStorage.removeItem('token');
             localStorage.removeItem('user');
-
-            return { success: true, message: 'Logged out successfully' };
-        } catch (error) {
-            console.error('Logout failed:', error);
-            // Still remove token from localStorage
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            return { success: true, message: 'Logged out locally' };
         }
+        return { success: true, message: 'Logged out successfully' };
     },
+
+    forgotPassword: async (email) =>
+        request(
+            '/auth/forgot-password',
+            { method: 'POST', body: JSON.stringify({ email }) },
+            { skipAuthRefresh: true }
+        ),
+
+    resetPassword: async (token, password) =>
+        request(
+            '/auth/reset-password',
+            { method: 'POST', body: JSON.stringify({ token, password }) },
+            { skipAuthRefresh: true }
+        ),
+
+    completeOnboarding: async () =>
+        request('/auth/onboarding/complete', { method: 'POST' }),
+
+    deleteAccount: async (password) =>
+        request('/auth/account', {
+            method: 'DELETE',
+            body: JSON.stringify({ password }),
+        }),
 
     // Appointments
-    getAppointments: async() => {
-        try {
-            const response = await fetch(`${API_BASE_URL}/appointments`, {
-                headers: getAuthHeaders(),
-            });
-            const data = await response.json();
-            return data.data || [];
-        } catch (error) {
-            console.error('Failed to fetch appointments:', error);
-            return [];
-        }
+    getAppointments: async () => {
+        const data = await request('/appointments');
+        return data.data || [];
     },
 
-    createAppointment: async(appointmentData) => {
-        try {
-            const response = await fetch(`${API_BASE_URL}/appointments`, {
-                method: 'POST',
-                headers: getAuthHeaders(),
-                body: JSON.stringify(appointmentData),
-            });
-            return response.json();
-        } catch (error) {
-            console.error('Failed to create appointment:', error);
-            return { error: 'Failed to create appointment' };
-        }
-    },
+    createAppointment: async (appointmentData) =>
+        request('/appointments', {
+            method: 'POST',
+            body: JSON.stringify(appointmentData),
+        }),
+
+    updateAppointment: async (appointmentId, updateData) =>
+        request(`/appointments/${appointmentId}`, {
+            method: 'PUT',
+            body: JSON.stringify(updateData),
+        }),
+
+    deleteAppointment: async (appointmentId) =>
+        request(`/appointments/${appointmentId}`, { method: 'DELETE' }),
 
     // Users
-    getUsers: async() => {
-        try {
-            const response = await fetch(`${API_BASE_URL}/users`, {
-                headers: getAuthHeaders(),
-            });
-            const data = await response.json();
-            return data.data || [];
-        } catch (error) {
-            console.error('Failed to fetch users:', error);
-            return [];
-        }
+    getUsers: async () => {
+        const data = await request('/users');
+        return data.data || [];
     },
 
     // Doctors
-    getDoctors: async() => {
-        try {
-            const response = await fetch(`${API_BASE_URL}/doctors`, {
-                headers: getAuthHeaders(),
-            });
-            const data = await response.json();
-            return data.data || [];
-        } catch (error) {
-            console.error('Failed to fetch doctors:', error);
-            return [];
-        }
+    getDoctors: async (params = {}) => {
+        const query = new URLSearchParams();
+        if (params.availableOnly) query.set('availableOnly', 'true');
+        if (params.specialization) query.set('specialization', params.specialization);
+        if (params.search) query.set('search', params.search);
+        const qs = query.toString();
+        const data = await request(`/doctors${qs ? `?${qs}` : ''}`, {}, { skipAuthRefresh: true });
+        return data.data || [];
     },
 
-    // Pharmacy - if you want to add pharmacy-specific API calls
-    getMedicines: async() => {
-        try {
-            const response = await fetch(`${API_BASE_URL}/medicines`, {
-                headers: getAuthHeaders(),
-            });
-            const data = await response.json();
-            return data.data || [];
-        } catch (error) {
-            console.error('Failed to fetch medicines:', error);
-            return [];
+    getBookedSlots: async (doctorId, date) => {
+        if (!doctorId || !date) {
+            return { success: true, bookedSlots: [], isAvailable: true };
         }
+        const query = new URLSearchParams({ doctorId, date });
+        return request(`/appointments/slots?${query.toString()}`);
     },
 
-    createOrder: async(orderData) => {
-        try {
-            const response = await fetch(`${API_BASE_URL}/orders`, {
-                method: 'POST',
-                headers: getAuthHeaders(),
-                body: JSON.stringify(orderData),
-            });
-            return response.json();
-        } catch (error) {
-            console.error('Failed to create order:', error);
-            return { error: 'Failed to create order' };
-        }
-    }
+    getDoctorByUserId: async (userId) => request(`/doctors/user/${userId}`),
+
+    updateDoctorAvailability: async (payload) =>
+        request('/doctors/availability', {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+        }),
+
+    // Patients
+    getPatients: async () => {
+        const data = await request('/patients');
+        return data.data || [];
+    },
+
+    getMyPatientProfile: async () => request('/patients/my-profile'),
+
+    // Staff
+    getStaff: async () => {
+        const data = await request('/staff');
+        return data.data || [];
+    },
+
+    getStaffDashboard: async () => request('/staff/dashboard'),
 };
 
-// Alternative export for authAPI (for your existing components)
 export const authAPI = {
-    login: async(credentials) => {
-        return api.login(credentials);
-    },
-    register: async(userData) => {
-        return api.register(userData);
-    },
-    getCurrentUser: async() => {
-        return api.getCurrentUser();
-    },
-    logout: async() => {
-        return api.logout();
-    }
+    login: (credentials) => api.login(credentials),
+    register: (userData) => api.register(userData),
+    getCurrentUser: () => api.getCurrentUser(),
+    logout: () => api.logout(),
 };
 
-// Default export
 export default api;

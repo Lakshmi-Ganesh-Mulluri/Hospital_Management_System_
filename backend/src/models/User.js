@@ -22,7 +22,7 @@ const userSchema = new mongoose.Schema({
     password: {
         type: String,
         required: true,
-        minlength: 6
+        minlength: 8
     },
     userType: {
         type: String,
@@ -44,6 +44,18 @@ const userSchema = new mongoose.Schema({
     licenseNumber: {
         type: String,
         default: ""
+    },
+    passwordResetToken: {
+        type: String,
+        default: null
+    },
+    passwordResetExpires: {
+        type: Date,
+        default: null
+    },
+    onboardingCompleted: {
+        type: Boolean,
+        default: false
     },
     createdAt: {
         type: Date,

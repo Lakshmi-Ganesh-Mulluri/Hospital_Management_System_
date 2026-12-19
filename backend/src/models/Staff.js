@@ -36,6 +36,4 @@ const staffSchema = new mongoose.Schema({
 
 }, { timestamps: true });
 
-staffSchema.index({ userId: 1 });
-
 module.exports = mongoose.model('Staff', staffSchema);

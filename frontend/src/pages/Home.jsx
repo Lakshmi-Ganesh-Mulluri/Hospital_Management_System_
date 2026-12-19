@@ -1,556 +1,484 @@
 // src/pages/Home.jsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  HeartPulse,
+  Stethoscope,
+  CalendarCheck,
+  ShieldCheck,
+  Clock,
+  Building2,
+  Activity,
+  Brain,
+  Baby,
+  Bone,
+  Sparkles,
+  Ambulance,
+  ArrowRight,
+  CheckCircle2,
+  PhoneCall,
+  Star,
+  Calculator,
+} from 'lucide-react';
+import { api } from '../services/api';
+import hospitalHeroImg from '../assets/hosi.png';
+
+const DEPARTMENTS = [
+  {
+    name: 'Cardiology',
+    description: 'Comprehensive heart care, ECG diagnostics, and interventional cardiology.',
+    icon: HeartPulse,
+  },
+  {
+    name: 'Neurology',
+    description: 'Specialized care for stroke, epilepsy, migraines, and nerve disorders.',
+    icon: Brain,
+  },
+  {
+    name: 'Pediatrics',
+    description: 'Dedicated infant, child, and adolescent preventive and acute care.',
+    icon: Baby,
+  },
+  {
+    name: 'Orthopedics',
+    description: 'Joint replacement, sports injury rehabilitation, and fracture care.',
+    icon: Bone,
+  },
+  {
+    name: 'Dermatology',
+    description: 'Clinical skin diagnostics, allergy care, and dermatological procedures.',
+    icon: Sparkles,
+  },
+  {
+    name: 'Emergency Medicine',
+    description: '24/7 rapid-response trauma unit with dedicated triage and critical care.',
+    icon: Ambulance,
+  },
+];
+
+const WHY_CHOOSE_US = [
+  {
+    title: 'Board-Certified Specialists',
+    description: 'Experienced physicians across major clinical departments.',
+    icon: Stethoscope,
+  },
+  {
+    title: 'Instant Online Scheduling',
+    description: 'Book verified time slots with real-time doctor availability.',
+    icon: CalendarCheck,
+  },
+  {
+    title: 'Protected Health Records',
+    description: 'Role-restricted access to prescriptions, diagnoses, and history.',
+    icon: ShieldCheck,
+  },
+  {
+    title: '24/7 Clinical Support',
+    description: 'Round-the-clock emergency triage and pharmacy fulfillment.',
+    icon: Clock,
+  },
+];
+
+const TESTIMONIALS = [
+  {
+    quote:
+      'Booking a cardiology follow-up took less than two minutes, and my prescription was ready in the portal right after the consultation.',
+    author: 'Priya Nair',
+    role: 'Cardiology Patient',
+  },
+  {
+    quote:
+      'Having my daily schedule, patient history, and availability controls in one workspace saves hours every week.',
+    author: 'Dr. Arjun Rao',
+    role: 'Senior Cardiologist',
+  },
+  {
+    quote:
+      'Clear communication from admission through discharge. The staff and doctors were attentive at every step.',
+    author: 'Rohan Sharma',
+    role: 'Orthopedics Patient',
+  },
+];
 
 const Home = () => {
-  const [activeCalculator, setActiveCalculator] = useState(null);
-  const [calculatorData, setCalculatorData] = useState({
-    bmiWeight: '',
-    bmiHeight: '',
-    bpSys: '',
-    bpDia: '',
-    hrValue: '',
-    calWeight: '',
-    calHeight: '',
-    calAge: '',
-    calGender: 'male',
-    waterWeight: '',
-    sugarLevel: ''
-  });
-  const [calculatorResults, setCalculatorResults] = useState({});
+  const [doctors, setDoctors] = useState([]);
+  const [bmiWeight, setBmiWeight] = useState('');
+  const [bmiHeight, setBmiHeight] = useState('');
+  const [bmiResult, setBmiResult] = useState(null);
 
-  const healthTools = [
-    {
-      id: 1,
-      name: 'Blood Pressure Checker',
-      icon: '❤️',
-      description: 'Monitor your blood pressure levels and get personalized recommendations.',
-      color: 'from-red-500 to-pink-500',
-      calculator: 'bp'
-    },
-    {
-      id: 2,
-      name: 'BMI Calculator',
-      icon: '⚖️',
-      description: 'Calculate your Body Mass Index and understand your weight category.',
-      color: 'from-green-500 to-emerald-500',
-      calculator: 'bmi'
-    },
-    {
-      id: 3,
-      name: 'Heart Rate Zone Finder',
-      icon: '💓',
-      description: 'Discover your optimal heart rate zones for different exercise intensities.',
-      color: 'from-purple-500 to-indigo-500',
-      calculator: 'hr'
-    },
-    {
-      id: 4,
-      name: 'Water Intake Tracker',
-      icon: '💧',
-      description: 'Track your daily water consumption and stay properly hydrated.',
-      color: 'from-blue-500 to-cyan-500',
-      calculator: 'water'
-    },
-    {
-      id: 5,
-      name: 'Diabetes Risk Assessment',
-      icon: '🩸',
-      description: 'Assess your risk for diabetes with our comprehensive screening tool.',
-      color: 'from-orange-500 to-yellow-500',
-      calculator: 'diabetes'
-    },
-    {
-      id: 6,
-      name: 'Calorie Calculator',
-      icon: '🔥',
-      description: 'Calculate your daily calorie needs based on your profile and activity level.',
-      color: 'from-purple-500 to-pink-500',
-      calculator: 'calories'
-    }
-  ];
+  useEffect(() => {
+    let active = true;
+    api
+      .getDoctors({ availableOnly: true })
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setDoctors(list.slice(0, 3));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  // Calculator functions
-  const calcBMI = () => {
-    const w = parseFloat(calculatorData.bmiWeight);
-    const h = parseFloat(calculatorData.bmiHeight) / 100;
-    if (w && h) {
-      const bmi = (w / (h * h)).toFixed(1);
-      const status = bmi < 18.5 ? "Underweight" : bmi < 24.9 ? "Normal" : bmi < 29.9 ? "Overweight" : "Obese";
-      setCalculatorResults(prev => ({
-        ...prev,
-        bmi: `BMI: ${bmi} (${status})`
-      }));
-    }
-  };
-
-  const checkBP = () => {
-    const sys = parseFloat(calculatorData.bpSys);
-    const dia = parseFloat(calculatorData.bpDia);
-    if (sys && dia) {
-      const status = sys < 90 || dia < 60 ? "Low" : 
-                    sys <= 120 && dia <= 80 ? "Normal" : 
-                    sys <= 139 || dia <= 89 ? "Prehypertension" : "High";
-      setCalculatorResults(prev => ({
-        ...prev,
-        bp: `BP Status: ${status} (${sys}/${dia} mmHg)`
-      }));
-    }
-  };
-
-  const checkHR = () => {
-    const hr = parseFloat(calculatorData.hrValue);
-    if (hr) {
-      const status = hr < 60 ? "Below Normal (Bradycardia)" : 
-                    hr <= 100 ? "Normal" : 
-                    "High (Tachycardia)";
-      const zone = hr < 60 ? "Resting" : 
-                  hr <= 100 ? "Normal Range" : 
-                  hr <= 150 ? "Fat Burning" : "High Intensity";
-      setCalculatorResults(prev => ({
-        ...prev,
-        hr: `Heart Rate: ${status}\nZone: ${zone}`
-      }));
-    }
-  };
-
-  const calcCalories = () => {
-    const w = parseFloat(calculatorData.calWeight);
-    const h = parseFloat(calculatorData.calHeight);
-    const a = parseFloat(calculatorData.calAge);
-    const g = calculatorData.calGender;
-    if (w && h && a) {
-      const bmr = g === "male" ? 
-        88.36 + (13.4 * w) + (4.8 * h) - (5.7 * a) : 
-        447.6 + (9.2 * w) + (3.1 * h) - (4.3 * a);
-      const maintenance = Math.round(bmr * 1.375);
-      const weightLoss = Math.round(maintenance * 0.85);
-      const weightGain = Math.round(maintenance * 1.15);
-      
-      setCalculatorResults(prev => ({
-        ...prev,
-        calories: `Maintenance: ${maintenance} cal/day\nWeight Loss: ${weightLoss} cal/day\nWeight Gain: ${weightGain} cal/day`
-      }));
-    }
-  };
-
-  const calcWater = () => {
-    const w = parseFloat(calculatorData.waterWeight);
-    if (w) {
-      const intake = (w * 35); // in ml
-      const cups = Math.round(intake / 250);
-      setCalculatorResults(prev => ({
-        ...prev,
-        water: `Daily Water: ${(intake/1000).toFixed(2)} L\nApprox. ${cups} cups (250ml each)`
-      }));
-    }
-  };
-
-  const checkDiabetes = () => {
-    const sugar = parseFloat(calculatorData.sugarLevel);
-    if (sugar) {
-      const status = sugar < 100 ? "Normal" : 
-                    sugar <= 125 ? "Prediabetic" : 
-                    "Diabetic (Consult Doctor)";
-      setCalculatorResults(prev => ({
-        ...prev,
-        diabetes: `Fasting Blood Sugar: ${status}\nLevel: ${sugar} mg/dL`
-      }));
-    }
-  };
-
-  const handleInputChange = (calculator, field, value) => {
-    setCalculatorData(prev => ({
-      ...prev,
-      [field]: value
-    }));
-  };
-
-  const handleCalculate = (calculator) => {
-    switch (calculator) {
-      case 'bmi':
-        calcBMI();
-        break;
-      case 'bp':
-        checkBP();
-        break;
-      case 'hr':
-        checkHR();
-        break;
-      case 'calories':
-        calcCalories();
-        break;
-      case 'water':
-        calcWater();
-        break;
-      case 'diabetes':
-        checkDiabetes();
-        break;
-      default:
-        break;
-    }
-  };
-
-  const resetCalculator = () => {
-    setCalculatorData({
-      bmiWeight: '',
-      bmiHeight: '',
-      bpSys: '',
-      bpDia: '',
-      hrValue: '',
-      calWeight: '',
-      calHeight: '',
-      calAge: '',
-      calGender: 'male',
-      waterWeight: '',
-      sugarLevel: ''
-    });
-    setCalculatorResults({});
-  };
-
-  const renderCalculatorModal = () => {
-    if (!activeCalculator) return null;
-
-    const tool = healthTools.find(t => t.calculator === activeCalculator);
-
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
-          {/* Header */}
-          <div className={`bg-gradient-to-r ${tool.color} p-6 rounded-t-2xl text-white`}>
-            <div className="flex justify-between items-center">
-              <div>
-                <h2 className="text-2xl font-bold">{tool.name}</h2>
-                <p className="text-white/90 text-sm mt-1">{tool.description}</p>
-              </div>
-              <button
-                onClick={() => setActiveCalculator(null)}
-                className="text-white hover:text-gray-200 text-2xl"
-              >
-                ×
-              </button>
-            </div>
-          </div>
-
-          {/* Calculator Content */}
-          <div className="p-6">
-            {renderCalculatorForm()}
-            
-            {/* Result Display */}
-            {calculatorResults[activeCalculator] && (
-              <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg">
-                <h3 className="font-semibold text-green-800 mb-2">Result:</h3>
-                <p className="text-green-700 whitespace-pre-line">
-                  {calculatorResults[activeCalculator]}
-                </p>
-              </div>
-            )}
-
-            {/* Action Buttons */}
-            <div className="flex space-x-3 mt-6">
-              <button
-                onClick={() => handleCalculate(activeCalculator)}
-                className="flex-1 bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors duration-200"
-              >
-                Calculate
-              </button>
-              <button
-                onClick={resetCalculator}
-                className="px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors duration-200"
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const renderCalculatorForm = () => {
-    switch (activeCalculator) {
-      case 'bmi':
-        return (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Weight (kg)
-              </label>
-              <input
-                type="number"
-                value={calculatorData.bmiWeight}
-                onChange={(e) => handleInputChange('bmi', 'bmiWeight', e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Enter weight in kg"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Height (cm)
-              </label>
-              <input
-                type="number"
-                value={calculatorData.bmiHeight}
-                onChange={(e) => handleInputChange('bmi', 'bmiHeight', e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Enter height in cm"
-              />
-            </div>
-          </div>
-        );
-
-      case 'bp':
-        return (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Systolic Pressure (mm Hg)
-              </label>
-              <input
-                type="number"
-                value={calculatorData.bpSys}
-                onChange={(e) => handleInputChange('bp', 'bpSys', e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Upper number"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Diastolic Pressure (mm Hg)
-              </label>
-              <input
-                type="number"
-                value={calculatorData.bpDia}
-                onChange={(e) => handleInputChange('bp', 'bpDia', e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Lower number"
-              />
-            </div>
-          </div>
-        );
-
-      case 'hr':
-        return (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Heart Rate (BPM)
-              </label>
-              <input
-                type="number"
-                value={calculatorData.hrValue}
-                onChange={(e) => handleInputChange('hr', 'hrValue', e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Enter heart rate"
-              />
-            </div>
-          </div>
-        );
-
-      case 'calories':
-        return (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Weight (kg)
-                </label>
-                <input
-                  type="number"
-                  value={calculatorData.calWeight}
-                  onChange={(e) => handleInputChange('calories', 'calWeight', e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Weight"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Height (cm)
-                </label>
-                <input
-                  type="number"
-                  value={calculatorData.calHeight}
-                  onChange={(e) => handleInputChange('calories', 'calHeight', e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Height"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Age
-                </label>
-                <input
-                  type="number"
-                  value={calculatorData.calAge}
-                  onChange={(e) => handleInputChange('calories', 'calAge', e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Age"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Gender
-                </label>
-                <select
-                  value={calculatorData.calGender}
-                  onChange={(e) => handleInputChange('calories', 'calGender', e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        );
-
-      case 'water':
-        return (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Weight (kg)
-              </label>
-              <input
-                type="number"
-                value={calculatorData.waterWeight}
-                onChange={(e) => handleInputChange('water', 'waterWeight', e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Enter weight in kg"
-              />
-            </div>
-          </div>
-        );
-
-      case 'diabetes':
-        return (
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Fasting Blood Sugar (mg/dL)
-              </label>
-              <input
-                type="number"
-                value={calculatorData.sugarLevel}
-                onChange={(e) => handleInputChange('diabetes', 'sugarLevel', e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Enter blood sugar level"
-              />
-            </div>
-          </div>
-        );
-
-      default:
-        return null;
+  const handleCalculateBmi = (e) => {
+    e.preventDefault();
+    const w = parseFloat(bmiWeight);
+    const h = parseFloat(bmiHeight) / 100;
+    if (w > 0 && h > 0) {
+      const value = (w / (h * h)).toFixed(1);
+      const status =
+        value < 18.5
+          ? 'Underweight'
+          : value < 25
+          ? 'Normal range'
+          : value < 30
+          ? 'Overweight'
+          : 'Obese';
+      setBmiResult({ value, status });
     }
   };
 
   return (
-    <div className="min-h-screen">
+    <div className="bg-slate-50 text-slate-900">
       {/* Hero Section */}
-      <section className="relative bg-gradient-to-r from-blue-600 to-cyan-600 text-white">
-        <div className="container mx-auto px-4 py-20">
-          <div className="max-w-4xl mx-auto text-center">
-            <h1 className="text-5xl md:text-6xl font-bold mb-6">
-              Your Health, Our 
-              <span className="text-yellow-300"> Priority</span>
-            </h1>
-            <p className="text-xl md:text-2xl mb-8 text-blue-100">
-              World-class healthcare with compassion and cutting-edge technology
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <button
-                onClick={() => setActiveCalculator('bmi')}
-                className="bg-white text-blue-600 px-8 py-4 rounded-full font-semibold hover:bg-blue-50 transform hover:scale-105 transition-all duration-300 shadow-lg"
-              >
-                Check Your Health
-              </button>
-              <button className="border-2 border-white text-white px-8 py-4 rounded-full font-semibold hover:bg-white hover:text-blue-600 transform hover:scale-105 transition-all duration-300">
-                Emergency Help
-              </button>
-            </div>
-          </div>
-        </div>
-        <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-blue-50 to-transparent"></div>
-      </section>
+      <section className="bg-white border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            <div className="lg:col-span-7 space-y-6">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-xs font-semibold uppercase tracking-wide">
+                <Activity className="w-3.5 h-3.5" />
+                <span>Accredited Multi-Specialty Hospital Platform</span>
+              </div>
 
-      {/* Health Tools Section */}
-      <section className="py-16 bg-white">
-        <div className="container mx-auto px-4">
-          <div className="text-center mb-12">
-            <h2 className="text-4xl font-bold text-gray-800 mb-4">
-              Free Health Tools
-            </h2>
-            <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-              Monitor your health with our interactive tools and stay on top of your wellness journey
-            </p>
-          </div>
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-slate-900 leading-tight">
+                Coordinated Healthcare for{' '}
+                <span className="text-sky-600">Patients, Doctors &amp; Care Teams</span>
+              </h1>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {healthTools.map((tool) => (
-              <div
-                key={tool.id}
-                className="bg-white rounded-2xl shadow-lg hover:shadow-2xl transform hover:-translate-y-2 transition-all duration-300 border border-gray-100 overflow-hidden group cursor-pointer"
-              >
-                <div className={`h-2 bg-gradient-to-r ${tool.color}`}></div>
-                <div className="p-6">
-                  <div className="text-4xl mb-4 group-hover:scale-110 transition-transform duration-300">
-                    {tool.icon}
-                  </div>
-                  <h3 className="text-xl font-semibold text-gray-800 mb-3">
-                    {tool.name}
-                  </h3>
-                  <p className="text-gray-600 mb-4">
-                    {tool.description}
-                  </p>
-                  <button 
-                    onClick={() => setActiveCalculator(tool.calculator)}
-                    className="text-blue-600 font-semibold hover:text-blue-700 flex items-center space-x-2 group-hover:translate-x-2 transition-transform duration-300"
-                  >
-                    <span>Try Now</span>
-                    <span>→</span>
-                  </button>
+              <p className="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed">
+                MediCare+ brings appointment scheduling, specialist directories, electronic medical
+                records, and pharmacy management together in one reliable clinical system.
+              </p>
+
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <Link
+                  to="/signup"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-sky-600 text-white font-semibold hover:bg-sky-700 transition-colors shadow-xs"
+                >
+                  <span>Get Started</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  to="/doctors"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50 transition-colors"
+                >
+                  <Stethoscope className="w-4 h-4 text-teal-600" />
+                  <span>Browse Specialists</span>
+                </Link>
+                <Link
+                  to="/login"
+                  className="min-h-[44px] inline-flex items-center justify-center px-5 py-3 rounded-lg text-sky-700 font-semibold hover:bg-sky-50 transition-colors"
+                >
+                  Sign In
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4 pt-6 border-t border-slate-200 max-w-lg">
+                <div>
+                  <p className="text-2xl font-bold text-slate-900">24/7</p>
+                  <p className="text-xs text-slate-500">Emergency Care</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-slate-900">15+</p>
+                  <p className="text-xs text-slate-500">Medical Specialties</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-slate-900">100%</p>
+                  <p className="text-xs text-slate-500">Role-Secured Records</p>
                 </div>
               </div>
-            ))}
+            </div>
+
+            <div className="lg:col-span-5">
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
+                <div className="flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-2 shrink-0">
+                    <img
+                      src={hospitalHeroImg}
+                      alt="MediCare+ Clinical Center"
+                      className="h-12 w-auto object-contain"
+                    />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-semibold text-slate-900">
+                      Quick Patient Services
+                    </h2>
+                    <p className="text-sm text-slate-500">
+                      Direct access to essential care workflows
+                    </p>
+                  </div>
+                </div>
+
+                <ul className="space-y-3 text-sm text-slate-700">
+                  <li className="flex items-center gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
+                    <span>Real-time doctor availability &amp; slot booking</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
+                    <span>Online video consultations &amp; digital prescriptions</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
+                    <span>Integrated hospital pharmacy &amp; billing receipts</span>
+                  </li>
+                </ul>
+
+                <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-red-50 text-red-600">
+                      <PhoneCall className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-slate-500 uppercase">
+                        Emergency Helpline
+                      </p>
+                      <p className="text-sm font-bold text-slate-900">Dial 108 / +1-800-555-0199</p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/contact"
+                    className="text-xs font-semibold text-sky-600 hover:text-sky-700 whitespace-nowrap"
+                  >
+                    Contact &rarr;
+                  </Link>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Features Section */}
-      <section className="py-16 bg-gray-50">
-        <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="text-center p-6">
-              <div className="bg-blue-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-2xl">👨‍⚕️</span>
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Expert Doctors</h3>
-              <p className="text-gray-600">200+ specialized doctors with international experience</p>
-            </div>
+      {/* Departments & Specialties */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+              Clinical Departments
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
+              Departments &amp; Specialties
+            </h2>
+          </div>
+          <Link
+            to="/doctors"
+            className="text-sm font-semibold text-sky-600 hover:text-sky-700 inline-flex items-center gap-1"
+          >
+            <span>View all specialists</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
 
-            <div className="text-center p-6">
-              <div className="bg-green-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-2xl">🚑</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {DEPARTMENTS.map((dept) => {
+            const Icon = dept.icon;
+            return (
+              <div
+                key={dept.name}
+                className="bg-white rounded-xl border border-slate-200 p-6 hover:border-sky-300 transition-colors"
+              >
+                <div className="w-10 h-10 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center mb-4">
+                  <Icon className="w-5 h-5" />
+                </div>
+                <h3 className="text-lg font-semibold text-slate-900">{dept.name}</h3>
+                <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">{dept.description}</p>
               </div>
-              <h3 className="text-xl font-semibold mb-2">24/7 Emergency</h3>
-              <p className="text-gray-600">Round-the-clock emergency services with rapid response</p>
-            </div>
+            );
+          })}
+        </div>
+      </section>
 
-            <div className="text-center p-6">
-              <div className="bg-purple-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-2xl">💻</span>
-              </div>
-              <h3 className="text-xl font-semibold mb-2">Advanced Technology</h3>
-              <p className="text-gray-600">State-of-the-art medical equipment and digital solutions</p>
-            </div>
+      {/* Why Choose Our Hospital */}
+      <section className="bg-white border-y border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <div className="max-w-2xl mb-10">
+            <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+              Why Choose MediCare+
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
+              Built for Safe, Timely Patient Care
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {WHY_CHOOSE_US.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.title} className="space-y-3">
+                  <div className="w-10 h-10 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-semibold text-slate-900">{item.title}</h3>
+                  <p className="text-sm text-slate-600 leading-relaxed">{item.description}</p>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* Calculator Modal */}
-      {renderCalculatorModal()}
+      {/* Live Doctor Highlights (when registered doctors exist in DB) */}
+      {doctors.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+                Medical Team
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
+                Available Specialists
+              </h2>
+            </div>
+            <Link
+              to="/doctors"
+              className="text-sm font-semibold text-sky-600 hover:text-sky-700 inline-flex items-center gap-1"
+            >
+              <span>See full directory</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {doctors.map((doc) => {
+              const fullName = `${doc.userId?.firstName || ''} ${doc.userId?.lastName || ''}`.trim();
+              return (
+                <div
+                  key={doc._id}
+                  className="bg-white rounded-xl border border-slate-200 p-6 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-1.5">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Available
+                    </span>
+                    <h3 className="text-lg font-semibold text-slate-900 pt-1">
+                      {fullName ? `Dr. ${fullName}` : 'Specialist'}
+                    </h3>
+                    <p className="text-sm font-medium text-sky-700">{doc.specialization}</p>
+                    <p className="text-xs text-slate-500">
+                      {doc.qualification || 'MD'} &bull; {doc.experience} years experience
+                    </p>
+                  </div>
+                  <Link
+                    to="/appointments"
+                    state={{ selectedDoctor: doc }}
+                    className="min-h-[40px] inline-flex items-center justify-center rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 transition-colors"
+                  >
+                    Book Consultation (${doc.consultationFee ?? 100})
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Quick BMI Tool & Testimonials */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Quick BMI Calculator */}
+          <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-6 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-lg bg-sky-50 text-sky-700">
+                <Calculator className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">Quick BMI Check</h3>
+                <p className="text-xs text-slate-500">Informational health screening tool</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleCalculateBmi} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Weight (kg)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.1"
+                    required
+                    value={bmiWeight}
+                    onChange={(e) => setBmiWeight(e.target.value)}
+                    placeholder="70"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Height (cm)
+                  </label>
+                  <input
+                    type="number"
+                    min="30"
+                    step="0.1"
+                    required
+                    value={bmiHeight}
+                    onChange={(e) => setBmiHeight(e.target.value)}
+                    placeholder="175"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="w-full min-h-[40px] rounded-lg bg-teal-600 text-white text-sm font-medium hover:bg-teal-700 transition-colors"
+              >
+                Calculate BMI
+              </button>
+            </form>
+
+            {bmiResult && (
+              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between text-sm">
+                <span className="text-slate-600">Result:</span>
+                <span className="font-semibold text-slate-900">
+                  {bmiResult.value} ({bmiResult.status})
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Patient & Clinician Testimonials */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-teal-700" />
+              <h2 className="text-xl font-bold text-slate-900">Patient &amp; Clinician Feedback</h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {TESTIMONIALS.map((t) => (
+                <div
+                  key={t.author}
+                  className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2">
+                    <div className="flex gap-0.5 text-amber-500">
+                      {[...Array(5)].map((_, idx) => (
+                        <Star key={idx} className="w-3.5 h-3.5 fill-current" />
+                      ))}
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">&ldquo;{t.quote}&rdquo;</p>
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{t.author}</p>
+                    <p className="text-xs text-slate-500">{t.role}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };

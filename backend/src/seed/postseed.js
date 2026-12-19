@@ -203,4 +203,6 @@ async function addData() {
     }
 }
 
-addData();
+if (require.main === module) {
+    addData();
+}

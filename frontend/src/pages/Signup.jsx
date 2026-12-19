@@ -1,357 +1,400 @@
 // pages/Signup.jsx
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { authAPI } from '../services/api';
+import { trackEvent } from '../utils/analytics';
+import logo from '../assets/hosi.png';
 
-const Signup = ({ setIsLoggedIn, setUser, setUserRole, setUserData }) => {
-    const [formData, setFormData] = useState({
-        firstName: '',
-        lastName: '',
-        email: '',
-        password: '',
-        confirmPassword: '',
-        userType: 'patient',
-        phone: '',
-        specialization: '',
-        experience: '',
-        agreeToTerms: false
-    });
-    const [showPassword, setShowPassword] = useState(false);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
-    const navigate = useNavigate();
+const Signup = () => {
+  const [formData, setFormData] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+    userType: 'patient',
+    phone: '',
+    specialization: '',
+    qualification: 'MD',
+    experience: '',
+    licenseNumber: '',
+    consultationFee: '100',
+    agreeToTerms: false,
+  });
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
 
-    const handleInputChange = (e) => {
-        const { name, value, type, checked } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: type === 'checkbox' ? checked : value
-        }));
-        setError('');
-    };
+  const handleInputChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value,
+    }));
+    setError('');
+  };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        
-        // Validation
-        if (!formData.firstName || !formData.lastName || !formData.email || !formData.password) {
-            setError('Please fill in all required fields');
-            return;
-        }
-        
-        if (formData.password !== formData.confirmPassword) {
-            setError('Passwords do not match!');
-            return;
-        }
-        
-        if (formData.password.length < 6) {
-            setError('Password must be at least 6 characters long');
-            return;
-        }
-        
-        if (!formData.agreeToTerms) {
-            setError('Please agree to the terms and conditions');
-            return;
-        }
+  const handleSubmit = async (e) => {
+    e.preventDefault();
 
-        setLoading(true);
-        setError('');
+    if (!formData.firstName || !formData.lastName || !formData.email || !formData.password) {
+      setError('Please fill in all required fields');
+      return;
+    }
 
-        try {
-            const userData = {
-                firstName: formData.firstName,
-                lastName: formData.lastName,
-                email: formData.email,
-                password: formData.password,
-                userType: formData.userType,
-                phone: formData.phone
-            };
+    if (formData.password !== formData.confirmPassword) {
+      setError('Passwords do not match');
+      return;
+    }
 
-            // Add doctor-specific fields if user is doctor
-            if (formData.userType === 'doctor') {
-                userData.specialization = formData.specialization;
-                userData.experience = parseInt(formData.experience) || 0;
-            }
+    if (
+      formData.password.length < 8 ||
+      !/[A-Za-z]/.test(formData.password) ||
+      !/[0-9]/.test(formData.password)
+    ) {
+      setError('Password must be at least 8 characters and include a letter and a number');
+      return;
+    }
 
-            console.log('Sending registration data:', userData);
+    if (formData.userType === 'doctor') {
+      if (
+        !formData.specialization.trim() ||
+        !formData.licenseNumber.trim() ||
+        formData.experience === ''
+      ) {
+        setError('Specialization, license number, and experience are required for doctor registration');
+        return;
+      }
+    }
 
-            const response = await authAPI.register(userData);
+    if (!formData.agreeToTerms) {
+      setError('Please agree to the Terms of Service and Privacy Policy');
+      return;
+    }
 
-            console.log('Registration response:', response);
+    setLoading(true);
+    setError('');
 
-            if (response.success && response.token) {
-                // Store token and user data
-                localStorage.setItem('token', response.token);
-                localStorage.setItem('user', JSON.stringify(response.user));
-                
-                // ✅ FIXED: Check if props exist before calling them
-                if (setIsLoggedIn) setIsLoggedIn(true);
-                if (setUser) setUser(response.user);
-                if (setUserRole) setUserRole(response.user.userType);
-                if (setUserData) setUserData(response.user);
+    try {
+      const userData = {
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        email: formData.email,
+        password: formData.password,
+        userType: formData.userType,
+        phone: formData.phone,
+      };
 
-                // Redirect to dashboard
-                navigate(`/${response.user.userType}-dashboard`);
-                
-                alert('Account created successfully!');
-            } else {
-                setError(response.message || 'Registration failed. Please try again.');
-            }
-        } catch (error) {
-            console.error('Registration error:', error);
-            setError('Network error. Please check your connection and try again.');
-        } finally {
-            setLoading(false);
-        }
-    };
+      if (formData.userType === 'doctor') {
+        userData.specialization = formData.specialization.trim();
+        userData.qualification = formData.qualification.trim() || 'MD';
+        userData.experience = Number(formData.experience) || 0;
+        userData.licenseNumber = formData.licenseNumber.trim();
+        userData.consultationFee = Number(formData.consultationFee) || 100;
+      }
 
-    // Rest of your component remains the same...
-    return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-cyan-100 flex items-center justify-center py-12">
-            <div className="max-w-md w-full space-y-8">
-                <div className="bg-white rounded-2xl shadow-xl p-8">
-                    {/* Header */}
-                    <div className="text-center mb-8">
-                        <div className="flex justify-center mb-4">
-                            <div className="bg-blue-600 text-white p-3 rounded-xl">
-                                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-                                </svg>
-                            </div>
-                        </div>
-                        <h2 className="text-3xl font-bold text-gray-900">Create Account</h2>
-                        <p className="mt-2 text-gray-600">Join MediCare+ today</p>
-                    </div>
+      const response = await authAPI.register(userData);
 
-                    {/* Error Message */}
-                    {error && (
-                        <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
-                            <p className="text-red-800 text-sm">{error}</p>
-                        </div>
-                    )}
+      if (response.success) {
+        trackEvent('signup');
+        navigate('/login', {
+          state: { message: 'Account created successfully! Please sign in.' },
+        });
+      } else {
+        const detail = response.errors?.length
+          ? `: ${response.errors.map((err) => err.message).join(', ')}`
+          : '';
+        setError((response.message || 'Registration failed. Please try again.') + detail);
+      }
+    } catch (err) {
+      console.error('Registration error:', err);
+      setError('Network error. Please check your connection and try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-                    {/* Signup Form */}
-                    <form onSubmit={handleSubmit} className="space-y-6">
-                        {/* Your existing form fields remain the same */}
-                        <div className="grid grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
-                                    First Name *
-                                </label>
-                                <input
-                                    type="text"
-                                    name="firstName"
-                                    value={formData.firstName}
-                                    onChange={handleInputChange}
-                                    required
-                                    disabled={loading}
-                                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    placeholder="First name"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">
-                                    Last Name *
-                                </label>
-                                <input
-                                    type="text"
-                                    name="lastName"
-                                    value={formData.lastName}
-                                    onChange={handleInputChange}
-                                    required
-                                    disabled={loading}
-                                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    placeholder="Last name"
-                                />
-                            </div>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Email Address *
-                            </label>
-                            <input
-                                type="email"
-                                name="email"
-                                value={formData.email}
-                                onChange={handleInputChange}
-                                required
-                                disabled={loading}
-                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                placeholder="Enter your email"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                User Type *
-                            </label>
-                            <select
-                                name="userType"
-                                value={formData.userType}
-                                onChange={handleInputChange}
-                                required
-                                disabled={loading}
-                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                <option value="patient">Patient</option>
-                                <option value="doctor">Doctor</option>
-                                <option value="staff">Staff</option>
-                            </select>
-                        </div>
-
-                        {/* Doctor-specific fields */}
-                        {formData.userType === 'doctor' && (
-                            <>
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        Specialization
-                                    </label>
-                                    <input
-                                        type="text"
-                                        name="specialization"
-                                        value={formData.specialization}
-                                        onChange={handleInputChange}
-                                        disabled={loading}
-                                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                        placeholder="e.g., Cardiology"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        Experience (years)
-                                    </label>
-                                    <input
-                                        type="number"
-                                        name="experience"
-                                        value={formData.experience}
-                                        onChange={handleInputChange}
-                                        disabled={loading}
-                                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                        placeholder="e.g., 5"
-                                        min="0"
-                                    />
-                                </div>
-                            </>
-                        )}
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Phone Number
-                            </label>
-                            <input
-                                type="tel"
-                                name="phone"
-                                value={formData.phone}
-                                onChange={handleInputChange}
-                                disabled={loading}
-                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                placeholder="Enter your phone number"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Password *
-                            </label>
-                            <div className="relative">
-                                <input
-                                    type={showPassword ? "text" : "password"}
-                                    name="password"
-                                    value={formData.password}
-                                    onChange={handleInputChange}
-                                    required
-                                    disabled={loading}
-                                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 pr-12 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    placeholder="Create password (min. 6 characters)"
-                                    minLength="6"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword(!showPassword)}
-                                    disabled={loading}
-                                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700 transition-colors duration-200 disabled:opacity-50"
-                                >
-                                    {showPassword ? '🙈' : '👁️'}
-                                </button>
-                            </div>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Confirm Password *
-                            </label>
-                            <input
-                                type={showPassword ? "text" : "password"}
-                                name="confirmPassword"
-                                value={formData.confirmPassword}
-                                onChange={handleInputChange}
-                                required
-                                disabled={loading}
-                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                placeholder="Confirm password"
-                                minLength="6"
-                            />
-                        </div>
-
-                        <div className="flex items-center">
-                            <input
-                                type="checkbox"
-                                name="agreeToTerms"
-                                checked={formData.agreeToTerms}
-                                onChange={handleInputChange}
-                                disabled={loading}
-                                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded disabled:opacity-50"
-                            />
-                            <label className="ml-2 block text-sm text-gray-700">
-                                I agree to the{' '}
-                                <Link to="/terms" className="text-blue-600 hover:text-blue-500">
-                                    Terms and Conditions
-                                </Link>
-                                {' '}and{' '}
-                                <Link to="/privacy" className="text-blue-600 hover:text-blue-500">
-                                    Privacy Policy
-                                </Link>
-                            </label>
-                        </div>
-
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
-                        >
-                            {loading ? (
-                                <div className="flex items-center justify-center">
-                                    <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                    </svg>
-                                    Creating Account...
-                                </div>
-                            ) : (
-                                'Create Account'
-                            )}
-                        </button>
-                    </form>
-
-                    {/* Login Link */}
-                    <div className="mt-8 text-center">
-                        <p className="text-sm text-gray-600">
-                            Already have an account?{' '}
-                            <Link
-                                to="/login"
-                                className="font-medium text-blue-600 hover:text-blue-500 transition-colors duration-200"
-                            >
-                                Sign in here
-                            </Link>
-                        </p>
-                    </div>
-                </div>
-            </div>
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center py-12 px-4 sm:px-6">
+      <div className="max-w-lg w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 space-y-6">
+        <div className="text-center space-y-2">
+          <div className="flex justify-center">
+            <img src={logo} alt="MediCare+" className="h-11 w-auto" />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">Create your MediCare+ Account</h1>
+          <p className="text-sm text-slate-500">
+            Register as a patient, physician, or hospital staff member
+          </p>
         </div>
-    );
+
+        {error && (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-3.5 text-sm text-red-800">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">First Name *</label>
+              <input
+                type="text"
+                name="firstName"
+                value={formData.firstName}
+                onChange={handleInputChange}
+                required
+                disabled={loading}
+                placeholder="First name"
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 disabled:bg-slate-50"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Last Name *</label>
+              <input
+                type="text"
+                name="lastName"
+                value={formData.lastName}
+                onChange={handleInputChange}
+                required
+                disabled={loading}
+                placeholder="Last name"
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 disabled:bg-slate-50"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Email Address *</label>
+            <input
+              type="email"
+              name="email"
+              value={formData.email}
+              onChange={handleInputChange}
+              required
+              disabled={loading}
+              placeholder="you@example.com"
+              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 disabled:bg-slate-50"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Account Role *</label>
+              <select
+                name="userType"
+                value={formData.userType}
+                onChange={handleInputChange}
+                required
+                disabled={loading}
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 disabled:bg-slate-50"
+              >
+                <option value="patient">Patient</option>
+                <option value="doctor">Doctor</option>
+                <option value="staff">Staff</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Phone Number</label>
+              <input
+                type="tel"
+                name="phone"
+                value={formData.phone}
+                onChange={handleInputChange}
+                disabled={loading}
+                placeholder="+1 555 0100"
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 disabled:bg-slate-50"
+              />
+            </div>
+          </div>
+
+          {formData.userType === 'doctor' && (
+            <div className="p-4 rounded-xl bg-sky-50/60 border border-sky-200 space-y-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-sky-800">
+                Physician Credentials
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Specialization *
+                  </label>
+                  <input
+                    type="text"
+                    name="specialization"
+                    value={formData.specialization}
+                    onChange={handleInputChange}
+                    required
+                    disabled={loading}
+                    placeholder="e.g., Cardiology"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Qualification
+                  </label>
+                  <input
+                    type="text"
+                    name="qualification"
+                    value={formData.qualification}
+                    onChange={handleInputChange}
+                    disabled={loading}
+                    placeholder="e.g., MD, MBBS"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    License No. *
+                  </label>
+                  <input
+                    type="text"
+                    name="licenseNumber"
+                    value={formData.licenseNumber}
+                    onChange={handleInputChange}
+                    required
+                    disabled={loading}
+                    placeholder="MED-12345"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Experience (yrs) *
+                  </label>
+                  <input
+                    type="number"
+                    name="experience"
+                    value={formData.experience}
+                    onChange={handleInputChange}
+                    required
+                    min="0"
+                    disabled={loading}
+                    placeholder="5"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Fee ($)
+                  </label>
+                  <input
+                    type="number"
+                    name="consultationFee"
+                    value={formData.consultationFee}
+                    onChange={handleInputChange}
+                    min="0"
+                    disabled={loading}
+                    placeholder="100"
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Password *</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  value={formData.password}
+                  onChange={handleInputChange}
+                  required
+                  minLength={8}
+                  disabled={loading}
+                  placeholder="Min. 8 chars, letter + number"
+                  className="w-full px-3.5 pr-10 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 disabled:bg-slate-50"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={loading}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                Confirm Password *
+              </label>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                name="confirmPassword"
+                value={formData.confirmPassword}
+                onChange={handleInputChange}
+                required
+                minLength={8}
+                disabled={loading}
+                placeholder="Confirm password"
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 disabled:bg-slate-50"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2.5 text-sm text-slate-600 cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              name="agreeToTerms"
+              checked={formData.agreeToTerms}
+              onChange={handleInputChange}
+              disabled={loading}
+              className="mt-0.5 h-4 w-4 text-sky-600 border-slate-300 rounded"
+            />
+            <span>
+              I agree to the{' '}
+              <Link to="/terms" className="text-sky-600 hover:underline font-medium">
+                Terms of Service
+              </Link>{' '}
+              and{' '}
+              <Link to="/privacy" className="text-sky-600 hover:underline font-medium">
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full min-h-[44px] bg-sky-600 text-white py-2.5 px-4 rounded-lg font-semibold text-sm hover:bg-sky-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {loading ? (
+              <>
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span>Creating Account...</span>
+              </>
+            ) : (
+              <span>Create Account</span>
+            )}
+          </button>
+        </form>
+
+        <p className="text-center text-sm text-slate-600 pt-2 border-t border-slate-100">
+          Already have an account?{' '}
+          <Link to="/login" className="font-semibold text-sky-600 hover:text-sky-700">
+            Sign in
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
 };
 
 export default Signup;

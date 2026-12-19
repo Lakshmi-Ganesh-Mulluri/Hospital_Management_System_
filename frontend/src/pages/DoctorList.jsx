@@ -1,277 +1,162 @@
-// pages/DoctorList.js
-import React, { useState } from 'react';
+// pages/DoctorList.jsx
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import doctor1 from "../assets/doctors/d1.png";
-import doctor2 from "../assets/doctors/d2.png";
-import doctor3 from "../assets/doctors/d3.png";
-import doctor4 from "../assets/doctors/d4.png";
-import doctor5 from "../assets/doctors/d5.png";
-import doctor6 from "../assets/doctors/d6.png";
+import { Search, Stethoscope, RotateCcw } from 'lucide-react';
+import { api } from '../services/api';
+import { StatusBadge, EmptyState } from '../components/ui/DashboardShell';
+
+const getDoctorDisplayName = (doctor) => {
+  const first = doctor.userId?.firstName || '';
+  const last = doctor.userId?.lastName || '';
+  const full = `${first} ${last}`.trim();
+  return full ? `Dr. ${full}` : 'Physician';
+};
 
 const DoctorList = () => {
+  const [doctors, setDoctors] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSpecialization, setSelectedSpecialization] = useState('');
   const navigate = useNavigate();
 
-  const doctors = [
-    {
-      id: 1,
-      name: 'Dr. Sarah Chen',
-      specialization: 'Cardiology',
-      experience: '15 years',
-      education: 'MD, Harvard Medical School',
-      availability: 'Available',
-      nextAvailable: 'Today, 2:00 PM',
-      cabin: 'A-101',
-      block: 'Main Building',
-      image: doctor1,
-      rating: 4.9,
-      reviews: 127,
-      consultationFee: '$200'
-    },
-    {
-      id: 2,
-      name: 'Dr. Michael Rodriguez',
-      specialization: 'Neurology',
-      experience: '12 years',
-      education: 'MD, Johns Hopkins University',
-      availability: 'Busy',
-      nextAvailable: 'Tomorrow, 9:00 AM',
-      cabin: 'B-205',
-      block: 'Neuro Center',
-      image: doctor4,
-      rating: 4.8,
-      reviews: 98,
-      consultationFee: '$180'
-    },
-    {
-      id: 3,
-      name: 'Dr. James Wilson',
-      specialization: 'Dermatology',
-      experience: '10 years',
-      education: 'MD, Dermatology (Stanford University)',
-      availability: 'Available',
-      nextAvailable: 'Today, 3:30 PM',
-      cabin: 'C-102',
-      block: 'Skin Care Center',
-      image: doctor3,
-      rating: 4.7,
-      reviews: 156,
-      consultationFee: '$175',
-      description: 'Specializes in cosmetic dermatology and skin cancer prevention. Pioneer in laser treatment technologies.'
-    },
-    {
-      id: 4,
-      name: 'Dr. Lisa Thompson',
-      specialization: 'Pediatrics',
-      experience: '10 years',
-      education: 'MD, Stanford University',
-      availability: 'Available',
-      nextAvailable: 'Today, 1:00 PM',
-      cabin: 'D-301',
-      block: 'Children\'s Wing',
-      image: doctor2,
-      rating: 4.9,
-      reviews: 203,
-      consultationFee: '$160'
-    },
-    {
-      id: 5,
-      name: 'Dr. Robert Kim',
-      specialization: 'Dermatology',
-      experience: '14 years',
-      education: 'MD, UCLA',
-      availability: 'Busy',
-      nextAvailable: 'Tomorrow, 10:30 AM',
-      cabin: 'E-104',
-      block: 'Skin Care Center',
-      image: doctor5,
-      rating: 4.6,
-      reviews: 89,
-      consultationFee: '$190'
-    },
-    {
-      id: 6,
-      name: 'Dr. Amanda Patel',
-      specialization: 'Gynecology',
-      experience: '11 years',
-      education: 'MD, Duke University',
-      availability: 'Available',
-      nextAvailable: 'Today, 4:00 PM',
-      cabin: 'F-201',
-      block: 'Women\'s Health',
-      image: doctor6,
-      rating: 4.8,
-      reviews: 134,
-      consultationFee: '$185'
-    }
-  ];
+  useEffect(() => {
+    let active = true;
+    const fetchDoctors = async () => {
+      setLoading(true);
+      const list = await api.getDoctors();
+      if (!active) return;
+      setDoctors(Array.isArray(list) ? list : []);
+      setLoading(false);
+    };
+    fetchDoctors();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const specializations = [...new Set(doctors.map(doctor => doctor.specialization))];
+  const specializations = [...new Set(doctors.map((d) => d.specialization).filter(Boolean))];
 
-  const filteredDoctors = doctors.filter(doctor => {
-    const matchesSearch = doctor.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         doctor.specialization.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesSpecialization = selectedSpecialization ? doctor.specialization === selectedSpecialization : true;
+  const filteredDoctors = doctors.filter((doctor) => {
+    const name = getDoctorDisplayName(doctor).toLowerCase();
+    const spec = (doctor.specialization || '').toLowerCase();
+    const matchesSearch =
+      name.includes(searchTerm.toLowerCase()) || spec.includes(searchTerm.toLowerCase());
+    const matchesSpecialization = selectedSpecialization
+      ? doctor.specialization === selectedSpecialization
+      : true;
     return matchesSearch && matchesSpecialization;
   });
 
   const handleBookAppointment = (doctor) => {
-    // Navigate to appointments page with doctor data
-    navigate('/appointments', { 
-      state: { 
-        selectedDoctor: {
-          id: doctor.id,
-          name: `${doctor.name} - ${doctor.specialization}`,
-          specialization: doctor.specialization,
-          consultationFee: doctor.consultationFee,
-          description: doctor.description
-        }
-      }
-    });
-  };
-
-  const handleViewProfile = (doctor) => {
-    // Navigate to doctor profile page
-    navigate(`/doctor-profile/${doctor.id}`, { state: { doctor } });
+    if (!doctor.isAvailable) return;
+    navigate('/appointments', { state: { selectedDoctor: doctor } });
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="container mx-auto px-4">
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold text-gray-800 mb-4">Our Medical Experts</h1>
-          <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            Meet our team of highly qualified and experienced healthcare professionals dedicated to your well-being
+    <div className="min-h-screen bg-slate-50 py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+            Medical Directory
+          </p>
+          <h1 className="text-3xl font-bold text-slate-900 mt-1">Our Medical Specialists</h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Browse registered physicians, review qualifications and fees, and book an appointment.
           </p>
         </div>
 
-        {/* Search and Filter Section */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          <div className="md:col-span-2">
-            <input
-              type="text"
-              placeholder="Search doctors by name or specialization..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-            />
-          </div>
+        {/* Search & Filter */}
+        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search by doctor name or specialty..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
 
-          <div>
             <select
               value={selectedSpecialization}
               onChange={(e) => setSelectedSpecialization(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+              className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500"
             >
               <option value="">All Specializations</option>
-              {specializations.map(spec => (
-                <option key={spec} value={spec}>{spec}</option>
+              {specializations.map((spec) => (
+                <option key={spec} value={spec}>
+                  {spec}
+                </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('');
+                setSelectedSpecialization('');
+              }}
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Reset Filters</span>
+            </button>
           </div>
         </div>
 
         {/* Doctors Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredDoctors.map(doctor => (
-            <div
-              key={doctor.id}
-              className="bg-white rounded-2xl shadow-lg hover:shadow-2xl transform hover:-translate-y-2 transition-all duration-300 border border-gray-100 overflow-hidden group cursor-pointer"
-            >
-              <div className="p-6">
-                {/* Doctor Header */}
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center space-x-4">
-                    <img 
-                      src={doctor.image}
-                      alt={doctor.name}
-                      className="w-16 h-16 rounded-full object-cover border-2 border-gray-200"
-                    />
+        {loading ? (
+          <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+            Loading specialist directory...
+          </div>
+        ) : filteredDoctors.length === 0 ? (
+          <EmptyState
+            icon={Stethoscope}
+            title="No specialists found"
+            description="No registered doctors match your current search or specialization filter."
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredDoctors.map((doctor) => (
+              <div
+                key={doctor._id}
+                className="bg-white rounded-xl border border-slate-200 p-6 flex flex-col justify-between space-y-5 hover:border-sky-300 transition-colors"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-xl font-semibold text-gray-800 group-hover:text-blue-600 transition-colors duration-200">
-                        {doctor.name}
+                      <h3 className="text-lg font-bold text-slate-900">
+                        {getDoctorDisplayName(doctor)}
                       </h3>
-                      <p className="text-blue-600 font-medium">{doctor.specialization}</p>
+                      <p className="text-sm font-semibold text-sky-700">{doctor.specialization}</p>
                     </div>
+                    <StatusBadge status={doctor.isAvailable ? 'Available' : 'Unavailable'} />
                   </div>
-                  <span className={`px-3 py-1 rounded-full text-sm font-semibold ${
-                    doctor.availability === 'Available' 
-                      ? 'bg-green-100 text-green-800' 
-                      : 'bg-red-100 text-red-800'
-                  }`}>
-                    {doctor.availability}
-                  </span>
-                </div>
 
-                {/* Doctor Details */}
-                <div className="space-y-3 mb-4">
-                  <div className="flex items-center text-sm text-gray-600">
-                    <span className="font-medium w-24">Experience:</span>
-                    <span className="ml-2">{doctor.experience}</span>
-                  </div>
-                  <div className="flex items-center text-sm text-gray-600">
-                    <span className="font-medium w-24">Education:</span>
-                    <span className="ml-2">{doctor.education}</span>
-                  </div>
-                  <div className="flex items-center text-sm text-gray-600">
-                    <span className="font-medium w-24">Location:</span>
-                    <span className="ml-2">{doctor.cabin}, {doctor.block}</span>
-                  </div>
-                  <div className="flex items-center text-sm text-gray-600">
-                    <span className="font-medium w-24">Consultation:</span>
-                    <span className="ml-2 font-semibold text-green-600">{doctor.consultationFee}</span>
-                  </div>
-                  <div className="flex items-center text-sm text-gray-600">
-                    <span className="font-medium w-24">Next Available:</span>
-                    <span className="ml-2">{doctor.nextAvailable}</span>
+                  <div className="space-y-1 text-sm text-slate-600 pt-1 border-t border-slate-100">
+                    <p>Qualification: {doctor.qualification || 'MD'}</p>
+                    <p>
+                      Experience: {doctor.experience}{' '}
+                      {doctor.experience === 1 ? 'year' : 'years'}
+                    </p>
+                    <p className="font-semibold text-slate-900 pt-1">
+                      Consultation Fee: ${doctor.consultationFee ?? 100}
+                    </p>
                   </div>
                 </div>
 
-                {/* Doctor Description */}
-                {doctor.description && (
-                  <div className="mb-4">
-                    <p className="text-sm text-gray-600 italic">{doctor.description}</p>
-                  </div>
-                )}
-
-                {/* Rating */}
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center space-x-2">
-                    <div className="flex items-center">
-                      <span className="text-yellow-400">⭐</span>
-                      <span className="ml-1 font-semibold">{doctor.rating}</span>
-                    </div>
-                    <span className="text-gray-500 text-sm">({doctor.reviews} reviews)</span>
-                  </div>
-                </div>
-
-                {/* Action Buttons */}
-                <div className="flex space-x-3">
-                  <button 
-                    onClick={() => handleBookAppointment(doctor)}
-                    className="flex-1 bg-blue-600 text-white py-2 px-4 rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-200 font-semibold"
-                  >
-                    Book Appointment
-                  </button>
-                  <button 
-                    onClick={() => handleViewProfile(doctor)}
-                    className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transform hover:scale-105 transition-all duration-200"
-                  >
-                    Profile
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={!doctor.isAvailable}
+                  onClick={() => handleBookAppointment(doctor)}
+                  className="w-full min-h-[44px] bg-sky-600 text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-sky-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {doctor.isAvailable ? 'Book Appointment' : 'Currently Unavailable'}
+                </button>
               </div>
-            </div>
-          ))}
-        </div>
-
-        {/* No Results Message */}
-        {filteredDoctors.length === 0 && (
-          <div className="text-center py-12">
-            <div className="text-6xl mb-4">🔍</div>
-            <h3 className="text-xl font-semibold text-gray-800 mb-2">No doctors found</h3>
-            <p className="text-gray-600">Try adjusting your search criteria</p>
+            ))}
           </div>
         )}
       </div>

@@ -1,324 +1,441 @@
-// pages/Appointments.js
+// pages/Appointments.jsx
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { Calendar, Clock, Search, Stethoscope, CheckCircle2 } from 'lucide-react';
+import { api } from '../services/api';
+import { trackEvent } from '../utils/analytics';
+import { StatusBadge, EmptyState } from '../components/ui/DashboardShell';
 
-const Appointments = () => {
+const TIME_SLOTS = ['09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00'];
+
+const getDoctorDisplayName = (doctor) => {
+  if (!doctor) return 'Physician';
+  const first = doctor.userId?.firstName || '';
+  const last = doctor.userId?.lastName || '';
+  const full = `${first} ${last}`.trim();
+  return full ? `Dr. ${full}` : 'Physician';
+};
+
+const Appointments = ({ userRole }) => {
   const location = useLocation();
-  const [formData, setFormData] = useState({
-    patientName: '',
-    email: '',
-    doctor: '',
-    date: '',
-    time: '',
-    reason: ''
-  });
-
+  const canBook = userRole === 'patient';
+  const [doctors, setDoctors] = useState([]);
   const [upcomingAppointments, setUpcomingAppointments] = useState([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
+  const [loadingAppointments, setLoadingAppointments] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedSpecialization, setSelectedSpecialization] = useState('');
+  const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
 
-  // Mock database of all appointments
-  const allAppointments = [
-    { id: 1, patientId: 1, patient: 'John Smith', doctor: 'Dr. Sarah Chen', date: '2024-01-20', time: '10:00', status: 'Confirmed' },
-    { id: 2, patientId: 2, patient: 'Sarah Johnson', doctor: 'Dr. Michael Rodriguez', date: '2024-01-21', time: '11:00', status: 'Pending' },
-    { id: 3, patientId: 1, patient: 'John Smith', doctor: 'Dr. James Wilson', date: '2024-01-22', time: '14:00', status: 'Confirmed' },
-    { id: 4, patientId: 3, patient: 'Mike Wilson', doctor: 'Dr. Lisa Thompson', date: '2024-01-23', time: '09:00', status: 'Completed' },
-    { id: 5, patientId: 1, patient: 'John Smith', doctor: 'Dr. Robert Kim', date: '2024-01-24', time: '15:00', status: 'Pending' }
-  ];
-
-  const doctors = [
-    { id: 1, name: 'Dr. Sarah Chen - Cardiology', availability: ['09:00', '10:00', '14:00'] },
-    { id: 2, name: 'Dr. Michael Rodriguez - Neurology', availability: ['08:00', '11:00', '15:00'] },
-    { id: 3, name: 'Dr. James Wilson - Dermatology', availability: ['10:00', '13:00', '16:00'] },
-    { id: 4, name: 'Dr. Lisa Thompson - Pediatrics', availability: ['09:00', '12:00', '14:00'] },
-    { id: 5, name: 'Dr. Robert Kim - Dermatology', availability: ['11:00', '14:00', '17:00'] },
-    { id: 6, name: 'Dr. Amanda Patel - Gynecology', availability: ['08:30', '10:30', '15:30'] }
-  ];
-
-  // ADD THIS MISSING FUNCTION
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-  };
+  const [formData, setFormData] = useState({
+    doctorId: '',
+    appointmentDate: '',
+    timeSlot: '',
+    symptoms: '',
+  });
+  const [bookedSlots, setBookedSlots] = useState([]);
+  const [cancellingId, setCancellingId] = useState(null);
 
   useEffect(() => {
-    // Current user (in real app, from auth context)
-    const currentUser = {
-      id: 1,
-      name: 'John Smith'
+    let active = true;
+    const loadData = async () => {
+      setLoadingDoctors(true);
+      setLoadingAppointments(true);
+
+      const [docsList, apptsList] = await Promise.all([
+        api.getDoctors({ availableOnly: true }),
+        api.getAppointments(),
+      ]);
+
+      if (!active) return;
+      const availableDoctors = Array.isArray(docsList) ? docsList : [];
+      setDoctors(availableDoctors);
+      setUpcomingAppointments(Array.isArray(apptsList) ? apptsList : []);
+
+      const preselected = location.state?.selectedDoctor;
+      if (preselected?._id && availableDoctors.some((d) => d._id === preselected._id)) {
+        setFormData((prev) => ({ ...prev, doctorId: preselected._id }));
+      }
+
+      setLoadingDoctors(false);
+      setLoadingAppointments(false);
     };
 
-    // Auto-fill patient name
-    setFormData(prev => ({
-      ...prev,
-      patientName: currentUser.name
-    }));
-
-    // Filter appointments for current user
-    const userAppointments = allAppointments.filter(
-      appointment => appointment.patientId === currentUser.id
-    );
-    
-    setUpcomingAppointments(userAppointments);
-
-    // Pre-select doctor if coming from DoctorList
-    if (location.state?.selectedDoctor) {
-      const selectedDoctor = location.state.selectedDoctor;
-      const doctorOption = doctors.find(doc => 
-        doc.name.includes(selectedDoctor.name.split(' - ')[0])
-      );
-      
-      if (doctorOption) {
-        setFormData(prev => ({
-          ...prev,
-          doctor: doctorOption.name
-        }));
-      }
-    }
+    loadData();
+    return () => {
+      active = false;
+    };
   }, [location.state]);
 
-  const handleSubmit = (e) => {
+  useEffect(() => {
+    let active = true;
+    const loadSlots = async () => {
+      if (!formData.doctorId || !formData.appointmentDate) {
+        setBookedSlots([]);
+        return;
+      }
+      const result = await api.getBookedSlots(formData.doctorId, formData.appointmentDate);
+      if (!active) return;
+      setBookedSlots(Array.isArray(result.bookedSlots) ? result.bookedSlots : []);
+    };
+    loadSlots();
+    return () => {
+      active = false;
+    };
+  }, [formData.doctorId, formData.appointmentDate]);
+
+  const specializations = [...new Set(doctors.map((d) => d.specialization).filter(Boolean))];
+  const filteredDoctors = doctors.filter((doc) => {
+    const name = getDoctorDisplayName(doc).toLowerCase();
+    const spec = (doc.specialization || '').toLowerCase();
+    const matchesSearch =
+      name.includes(searchTerm.toLowerCase()) || spec.includes(searchTerm.toLowerCase());
+    const matchesSpec = selectedSpecialization
+      ? doc.specialization === selectedSpecialization
+      : true;
+    return matchesSearch && matchesSpec;
+  });
+
+  const selectedDoctor = doctors.find((d) => d._id === formData.doctorId) || null;
+  const availableSlots = TIME_SLOTS.filter((slot) => !bookedSlots.includes(slot));
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    const currentUser = {
-      id: 1,
-      name: formData.patientName
-    };
+    setError('');
+    setSuccessMessage('');
 
-    // Create new appointment with current user's ID
-    const newAppointment = {
-      id: allAppointments.length + 1,
-      patientId: currentUser.id,
-      patient: formData.patientName,
-      doctor: formData.doctor.split(' - ')[0],
-      date: formData.date,
-      time: formData.time,
-      status: 'Pending'
-    };
+    if (!formData.doctorId || !formData.appointmentDate || !formData.timeSlot) {
+      setError('Please select a doctor, date, and time slot.');
+      return;
+    }
 
-    // Add to all appointments (in real app, this would be API call)
-    allAppointments.push(newAppointment);
-    
-    // Update upcoming appointments for current user
-    const userAppointments = allAppointments.filter(
-      appointment => appointment.patientId === currentUser.id
-    );
-    
-    setUpcomingAppointments(userAppointments);
-    
-    alert('Appointment booked successfully!');
-    setFormData({
-      patientName: currentUser.name, // Keep user's name
-      email: '',
-      doctor: '',
-      date: '',
-      time: '',
-      reason: ''
+    setSubmitting(true);
+    const result = await api.createAppointment({
+      doctorId: formData.doctorId,
+      appointmentDate: formData.appointmentDate,
+      timeSlot: formData.timeSlot,
+      consultationFee: selectedDoctor?.consultationFee ?? 100,
+      symptoms: formData.symptoms,
     });
+
+    if (result.success) {
+      trackEvent('appointment_booked');
+      setSuccessMessage('Appointment booked successfully!');
+      setFormData({
+        doctorId: formData.doctorId,
+        appointmentDate: '',
+        timeSlot: '',
+        symptoms: '',
+      });
+      const updated = await api.getAppointments();
+      setUpcomingAppointments(Array.isArray(updated) ? updated : []);
+    } else {
+      const detail = result.errors?.length
+        ? `: ${result.errors.map((err) => err.message).join(', ')}`
+        : '';
+      setError((result.message || 'Failed to book appointment.') + detail);
+    }
+
+    setSubmitting(false);
   };
 
-  const selectedDoctorDetails = location.state?.selectedDoctor;
+  const handleCancelAppointment = async (appointmentId) => {
+    if (!appointmentId) return;
+    setError('');
+    setSuccessMessage('');
+    setCancellingId(appointmentId);
+    const result = await api.updateAppointment(appointmentId, { status: 'cancelled' });
+    if (result.success) {
+      setUpcomingAppointments((prev) =>
+        prev.map((appt) => (appt._id === appointmentId ? { ...appt, status: 'cancelled' } : appt))
+      );
+      setSuccessMessage('Appointment cancelled.');
+      if (formData.doctorId && formData.appointmentDate) {
+        const slots = await api.getBookedSlots(formData.doctorId, formData.appointmentDate);
+        setBookedSlots(Array.isArray(slots.bookedSlots) ? slots.bookedSlots : []);
+      }
+    } else {
+      setError(result.message || 'Could not cancel this appointment.');
+    }
+    setCancellingId(null);
+  };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="container mx-auto px-4">
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-12">
-            <h1 className="text-4xl font-bold text-gray-800 mb-4">Book an Appointment</h1>
-            <p className="text-xl text-gray-600">Schedule your visit with our expert healthcare providers</p>
-          </div>
+    <div className="min-h-screen bg-slate-50 py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+            Clinical Scheduling
+          </p>
+          <h1 className="text-3xl font-bold text-slate-900 mt-1">Book an Appointment</h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Select an available specialist and reserve your consultation slot.
+          </p>
+        </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            {/* Appointment Form */}
-            <div className="bg-white rounded-2xl shadow-lg p-8">
-              <h2 className="text-2xl font-semibold mb-6">Schedule New Appointment</h2>
-              
-              {/* Selected Doctor Info */}
-              {selectedDoctorDetails && (
-                <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-                  <h3 className="font-semibold text-blue-800 mb-2">Selected Doctor</h3>
-                  <p className="text-blue-700"><strong>{selectedDoctorDetails.name}</strong></p>
-                  {selectedDoctorDetails.consultationFee && (
-                    <p className="text-blue-600">Consultation Fee: {selectedDoctorDetails.consultationFee}</p>
-                  )}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Booking Form */}
+          <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-xs p-6 sm:p-8 space-y-5">
+            <h2 className="text-lg font-semibold text-slate-900">Appointment Details</h2>
+            {!canBook && (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3.5 text-sm text-amber-800">
+                Booking is available to patients. Physicians can manage visits from the doctor dashboard.
+              </div>
+            )}
+
+            {error && (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3.5 text-sm text-red-800">
+                {error}
+              </div>
+            )}
+
+            {successMessage && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3.5 text-sm text-emerald-800 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{successMessage}</span>
+              </div>
+            )}
+
+            {/* Search & Filter */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search doctor or specialty..."
+                  className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+              <select
+                value={selectedSpecialization}
+                onChange={(e) => setSelectedSpecialization(e.target.value)}
+                className="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500"
+              >
+                <option value="">All Specializations</option>
+                {specializations.map((spec) => (
+                  <option key={spec} value={spec}>
+                    {spec}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {!canBook ? null : (
+              <>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Select Available Doctor *
+                </label>
+                {loadingDoctors ? (
+                  <p className="text-sm text-slate-500 py-2">Loading available doctors...</p>
+                ) : filteredDoctors.length === 0 ? (
+                  <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+                    No available doctors found. Adjust your filters or check back later.
+                  </div>
+                ) : (
+                  <select
+                    value={formData.doctorId}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, doctorId: e.target.value }))
+                    }
+                    required
+                    disabled={submitting}
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 disabled:bg-slate-50"
+                  >
+                    <option value="">Choose an available doctor</option>
+                    {filteredDoctors.map((doc) => (
+                      <option key={doc._id} value={doc._id}>
+                        {getDoctorDisplayName(doc)} — {doc.specialization} (${doc.consultationFee ?? 100})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {selectedDoctor && (
+                <div className="bg-sky-50 border border-sky-200 rounded-lg p-4 text-sm space-y-1">
+                  <p className="font-semibold text-slate-900">
+                    {getDoctorDisplayName(selectedDoctor)} ({selectedDoctor.qualification || 'MD'})
+                  </p>
+                  <p className="text-slate-600">
+                    {selectedDoctor.specialization} &bull; {selectedDoctor.experience} years
+                    experience
+                  </p>
+                  <p className="text-sky-800 font-semibold">
+                    Consultation Fee: ${selectedDoctor.consultationFee ?? 100}
+                  </p>
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Patient Name
-                    </label>
-                    <input
-                      type="text"
-                      name="patientName"
-                      value={formData.patientName}
-                      onChange={handleInputChange}
-                      required
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-                      placeholder="Enter your full name"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Email
-                    </label>
-                    <input
-                      type="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      required
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-                      placeholder="Enter your email"
-                    />
-                  </div>
-                </div>
-
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Select Doctor
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Appointment Date *
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.appointmentDate}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, appointmentDate: e.target.value }))
+                    }
+                    min={new Date().toISOString().split('T')[0]}
+                    required
+                    disabled={submitting}
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 disabled:bg-slate-50"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Time Slot *
                   </label>
                   <select
-                    name="doctor"
-                    value={formData.doctor}
-                    onChange={handleInputChange}
+                    value={formData.timeSlot}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, timeSlot: e.target.value }))
+                    }
                     required
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                    disabled={submitting}
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 disabled:bg-slate-50"
                   >
-                    <option value="">Choose a doctor</option>
-                    {doctors.map(doctor => (
-                      <option key={doctor.id} value={doctor.name}>
-                        {doctor.name}
+                    <option value="">Select time slot</option>
+                    {availableSlots.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
                       </option>
                     ))}
                   </select>
                 </div>
+              </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Preferred Date
-                    </label>
-                    <input
-                      type="date"
-                      name="date"
-                      value={formData.date}
-                      onChange={handleInputChange}
-                      required
-                      min={new Date().toISOString().split('T')[0]}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-                    />
-                  </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Symptoms / Reason for Visit
+                </label>
+                <textarea
+                  value={formData.symptoms}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, symptoms: e.target.value }))
+                  }
+                  rows="3"
+                  disabled={submitting}
+                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 disabled:bg-slate-50"
+                  placeholder="Briefly describe your symptoms or reason for consultation"
+                />
+              </div>
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Preferred Time
-                    </label>
-                    <select
-                      name="time"
-                      value={formData.time}
-                      onChange={handleInputChange}
-                      required
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+              <button
+                type="submit"
+                disabled={submitting || loadingDoctors || filteredDoctors.length === 0 || availableSlots.length === 0}
+                className="w-full min-h-[44px] bg-sky-600 text-white py-2.5 px-4 rounded-lg font-semibold text-sm hover:bg-sky-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {submitting ? 'Booking Appointment...' : 'Confirm Appointment'}
+              </button>
+              </>
+              )}
+            </form>
+          </div>
+
+          {/* Right Column */}
+          <div className="lg:col-span-5 space-y-6">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-semibold text-slate-900">Available Specialists</h3>
+                <Stethoscope className="w-4 h-4 text-teal-600" />
+              </div>
+
+              {loadingDoctors ? (
+                <p className="text-sm text-slate-500 py-4">Loading specialists...</p>
+              ) : filteredDoctors.length === 0 ? (
+                <EmptyState
+                  icon={Stethoscope}
+                  title="No available specialists"
+                  description="No physicians match your current filters."
+                />
+              ) : (
+                <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                  {filteredDoctors.map((doc) => (
+                    <button
+                      key={doc._id}
+                      type="button"
+                      onClick={() => setFormData((prev) => ({ ...prev, doctorId: doc._id }))}
+                      className={`w-full text-left p-3.5 rounded-lg border transition-colors ${
+                        formData.doctorId === doc._id
+                          ? 'border-sky-600 bg-sky-50'
+                          : 'border-slate-200 hover:bg-slate-50'
+                      }`}
                     >
-                      <option value="">Select time</option>
-                      <option value="08:00">08:00 AM</option>
-                      <option value="09:00">09:00 AM</option>
-                      <option value="10:00">10:00 AM</option>
-                      <option value="11:00">11:00 AM</option>
-                      <option value="12:00">12:00 PM</option>
-                      <option value="13:00">01:00 PM</option>
-                      <option value="14:00">02:00 PM</option>
-                      <option value="15:00">03:00 PM</option>
-                      <option value="16:00">04:00 PM</option>
-                      <option value="17:00">05:00 PM</option>
-                    </select>
-                  </div>
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <p className="font-semibold text-sm text-slate-900">
+                            {getDoctorDisplayName(doc)}
+                          </p>
+                          <p className="text-xs text-sky-700 font-medium">
+                            {doc.specialization} &bull; {doc.qualification || 'MD'}
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {doc.experience} yrs exp &bull; ${doc.consultationFee ?? 100}
+                          </p>
+                        </div>
+                        <StatusBadge status="Available" />
+                      </div>
+                    </button>
+                  ))}
                 </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Reason for Visit
-                  </label>
-                  <textarea
-                    name="reason"
-                    value={formData.reason}
-                    onChange={handleInputChange}
-                    rows="4"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-                    placeholder="Describe your symptoms or reason for consultation"
-                  ></textarea>
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full bg-blue-600 text-white py-4 rounded-lg font-semibold hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 shadow-lg"
-                >
-                  Book Appointment
-                </button>
-              </form>
+              )}
             </div>
 
-            {/* Upcoming Appointments & Calendar */}
-            <div className="space-y-8">
-              {/* Upcoming Appointments */}
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h3 className="text-xl font-semibold mb-4">Upcoming Appointments</h3>
-                <div className="space-y-4">
-                  {upcomingAppointments.map(appointment => (
-                    <div
-                      key={appointment.id}
-                      className="p-4 border rounded-lg hover:shadow-md transition-shadow duration-200"
-                    >
-                      <div className="flex justify-between items-start mb-2">
-                        <div>
-                          <h4 className="font-semibold text-gray-800">{appointment.doctor}</h4>
-                          <p className="text-sm text-gray-600">{appointment.patient}</p>
-                        </div>
-                        <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                          appointment.status === 'Confirmed' 
-                            ? 'bg-green-100 text-green-800' 
-                            : appointment.status === 'Pending'
-                            ? 'bg-yellow-100 text-yellow-800'
-                            : 'bg-blue-100 text-blue-800'
-                        }`}>
-                          {appointment.status}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-sm text-gray-600">
-                        <span>{appointment.date}</span>
-                        <span>{appointment.time}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-semibold text-slate-900">Your Appointments</h3>
+                <Calendar className="w-4 h-4 text-sky-600" />
               </div>
 
-              {/* Doctor Availability Calendar */}
-              <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h3 className="text-xl font-semibold mb-4">Doctor Availability</h3>
-                <div className="space-y-4">
-                  {doctors.map(doctor => (
-                    <div key={doctor.id} className="p-4 border rounded-lg">
-                      <h4 className="font-semibold text-gray-800 mb-2">{doctor.name}</h4>
-                      <div className="flex flex-wrap gap-2">
-                        {doctor.availability.map(time => (
-                          <span
-                            key={time}
-                            className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm"
-                          >
-                            {time}
-                          </span>
-                        ))}
+              {loadingAppointments ? (
+                <p className="text-sm text-slate-500 py-4">Loading appointments...</p>
+              ) : upcomingAppointments.length === 0 ? (
+                <EmptyState
+                  icon={Clock}
+                  title="No appointments yet"
+                  description="Your booked consultations will appear here."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {upcomingAppointments.map((appt) => (
+                    <div
+                      key={appt._id}
+                      className="p-3.5 rounded-lg border border-slate-200 flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <p className="font-semibold text-sm text-slate-900">
+                          {getDoctorDisplayName(appt.doctorId)}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {new Date(appt.appointmentDate).toLocaleDateString()} at {appt.timeSlot}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={appt.status} />
+                        {canBook &&
+                          (appt.status === 'scheduled' || appt.status === 'confirmed') && (
+                            <button
+                              type="button"
+                              disabled={cancellingId === appt._id}
+                              onClick={() => handleCancelAppointment(appt._id)}
+                              className="text-xs font-medium text-red-600 hover:text-red-700 disabled:opacity-50"
+                            >
+                              {cancellingId === appt._id ? 'Cancelling...' : 'Cancel'}
+                            </button>
+                          )}
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>

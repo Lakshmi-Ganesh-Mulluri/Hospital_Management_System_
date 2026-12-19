@@ -1,16 +1,23 @@
 # Node modules
 **/node_modules/
 
+# Python virtual environments
+**/venv/
+**/.venv/
+
 # Environment files
 **/.env
+.env.*
+!**/.env.example
 
-# MongoDB database
+# MongoDB database & WiredTiger files
 backend/src/data/db/
-
-# MongoDB WiredTiger files
 WiredTiger*
 journal/
 *.wt
+
+# Backups
+backups/
 
 # Logs
 *.log

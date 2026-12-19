@@ -1,229 +1,234 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { User, Stethoscope, Shield, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { authAPI } from '../services/api';
+import { trackEvent } from '../utils/analytics';
+import { getDashboardPath } from '../utils/roleRedirect';
+import logo from '../assets/hosi.png';
 
-const Login = ({ setIsLoggedIn, setUser, setUserRole, setUserData }) => {
-    const [formData, setFormData] = useState({
-        email: '',
-        password: '',
-        userType: 'patient',
-        rememberMe: false
-    });
-    const [showPassword, setShowPassword] = useState(false);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
-    const navigate = useNavigate();
+const ROLE_OPTIONS = [
+  { value: 'patient', label: 'Patient', icon: User },
+  { value: 'doctor', label: 'Doctor', icon: Stethoscope },
+  { value: 'staff', label: 'Staff', icon: Shield },
+  { value: 'admin', label: 'Admin', icon: Shield },
+];
 
-    const handleInputChange = (e) => {
-        const { name, value, type, checked } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: type === 'checkbox' ? checked : value
-        }));
-        setError('');
-    };
+const Login = ({
+  setIsLoggedIn,
+  setUser,
+  setUserRole,
+  setUserData,
+  sessionMessage,
+  clearSessionMessage,
+}) => {
+  const [formData, setFormData] = useState({
+    email: '',
+    password: '',
+    userType: 'patient',
+    rememberMe: false,
+  });
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
+  const location = useLocation();
+  const successMessage = location.state?.message || '';
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        setLoading(true);
-        setError('');
+  const handleInputChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value,
+    }));
+    setError('');
+  };
 
-        try {
-            const response = await authAPI.login({
-                email: formData.email,
-                password: formData.password
-            });
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    if (clearSessionMessage) clearSessionMessage();
 
-            if (response.success && response.token) {
-                localStorage.setItem('token', response.token);
-                localStorage.setItem('user', JSON.stringify(response.user));
-                
-                if (setIsLoggedIn) setIsLoggedIn(true);
-                if (setUser) setUser(response.user);
-                if (setUserRole) setUserRole(response.user.userType);
-                if (setUserData) setUserData(response.user);
+    try {
+      const response = await authAPI.login({
+        email: formData.email,
+        password: formData.password,
+        userType: formData.userType,
+      });
 
-                navigate(`/${response.user.userType}-dashboard`);
-                
-                alert(`Login successful as ${response.user.userType}!`);
-            } else {
-                setError(response.message || 'Login failed');
-            }
-        } catch (error) {
-            setError('Network error. Please try again.');
-            console.error('Login error:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
- return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-cyan-100 flex items-center justify-center py-12">
-            <div className="max-w-md w-full space-y-8">
-                <div className="bg-white rounded-2xl shadow-xl p-8">
-                    {/* Header */}
-                    <div className="text-center mb-8">
-                        <div className="flex justify-center mb-4">
-                            <div className="bg-blue-600 text-white p-3 rounded-xl">
-                                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                                </svg>
-                            </div>
-                        </div>
-                        <h2 className="text-3xl font-bold text-gray-900">Welcome Back</h2>
-                        <p className="mt-2 text-gray-600">Sign in to your MediCare+ account</p>
-                    </div>
+      if (response.success && response.token) {
+        localStorage.setItem('token', response.token);
+        localStorage.setItem('user', JSON.stringify(response.user));
 
-                    {/* Error Message */}
-                    {error && (
-                        <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
-                            <p className="text-red-800 text-sm">{error}</p>
-                        </div>
-                    )}
+        if (setIsLoggedIn) setIsLoggedIn(true);
+        if (setUser) setUser(response.user);
+        if (setUserRole) setUserRole(response.user.userType);
+        if (setUserData) setUserData(response.user);
+        trackEvent('login');
 
-                    {/* Login Form */}
-                    <form onSubmit={handleSubmit} className="space-y-6">
-                        {/* User Type Selection */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Login As
-                            </label>
-                            <div className="grid grid-cols-3 gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setFormData(prev => ({ ...prev, userType: 'patient' }))}
-                                    className={`p-3 border rounded-lg text-sm font-medium transition-all duration-200 ${
-                                        formData.userType === 'patient'
-                                            ? 'bg-blue-100 border-blue-500 text-blue-700'
-                                            : 'border-gray-300 text-gray-700 hover:bg-gray-50'
-                                    }`}
-                                >
-                                    👤 Patient
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setFormData(prev => ({ ...prev, userType: 'doctor' }))}
-                                    className={`p-3 border rounded-lg text-sm font-medium transition-all duration-200 ${
-                                        formData.userType === 'doctor'
-                                            ? 'bg-green-100 border-green-500 text-green-700'
-                                            : 'border-gray-300 text-gray-700 hover:bg-gray-50'
-                                    }`}
-                                >
-                                    🩺 Doctor
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setFormData(prev => ({ ...prev, userType: 'admin' }))}
-                                    className={`p-3 border rounded-lg text-sm font-medium transition-all duration-200 ${
-                                        formData.userType === 'admin'
-                                            ? 'bg-purple-100 border-purple-500 text-purple-700'
-                                            : 'border-gray-300 text-gray-700 hover:bg-gray-50'
-                                    }`}
-                                >
-                                    ⚙️ Staff
-                                </button>
-                            </div>
-                        </div>
+        navigate(getDashboardPath(response.user.userType));
+      } else {
+        setError(response.message || 'Login failed');
+      }
+    } catch (err) {
+      setError('Network error. Please try again.');
+      console.error('Login error:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Email Address *
-                            </label>
-                            <input
-                                type="email"
-                                name="email"
-                                value={formData.email}
-                                onChange={handleInputChange}
-                                required
-                                disabled={loading}
-                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                placeholder="Enter your email"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Password *
-                            </label>
-                            <div className="relative">
-                                <input
-                                    type={showPassword ? "text" : "password"}
-                                    name="password"
-                                    value={formData.password}
-                                    onChange={handleInputChange}
-                                    required
-                                    disabled={loading}
-                                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 pr-12 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    placeholder="Enter your password"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword(!showPassword)}
-                                    disabled={loading}
-                                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-gray-700 transition-colors duration-200 disabled:opacity-50"
-                                >
-                                    {showPassword ? '🙈' : '👁️'}
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center">
-                                <input
-                                    type="checkbox"
-                                    name="rememberMe"
-                                    checked={formData.rememberMe}
-                                    onChange={handleInputChange}
-                                    disabled={loading}
-                                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded disabled:opacity-50"
-                                />
-                                <label className="ml-2 block text-sm text-gray-700">
-                                    Remember me
-                                </label>
-                            </div>
-
-                            <Link
-                                to="/forgot-password"
-                                className="text-sm text-blue-600 hover:text-blue-500 transition-colors duration-200"
-                            >
-                                Forgot password?
-                            </Link>
-                        </div>
-
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full bg-blue-600 text-white py-3 px-4 rounded-lg font-semibold hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
-                        >
-                            {loading ? (
-                                <div className="flex items-center justify-center">
-                                    <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                    </svg>
-                                    Signing In...
-                                </div>
-                            ) : (
-                                'Sign In to MediCare+'
-                            )}
-                        </button>
-                    </form>
-
-                    {/* Signup Link */}
-                    <div className="mt-8 text-center">
-                        <p className="text-sm text-gray-600">
-                            Don't have an account?{' '} 
-                            <Link
-                                to="/signup"
-                                className="font-medium text-blue-600 hover:text-blue-500 transition-colors duration-200"
-                            >
-                                Sign up here
-                            </Link>
-                        </p>
-                    </div>
-                </div>
-            </div>
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center py-12 px-4 sm:px-6">
+      <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 space-y-6">
+        {/* Header */}
+        <div className="text-center space-y-2">
+          <div className="flex justify-center">
+            <img src={logo} alt="MediCare+" className="h-11 w-auto" />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">Sign in to MediCare+</h1>
+          <p className="text-sm text-slate-500">
+            Access your clinical portal, appointments, and records
+          </p>
         </div>
-    );
+
+        {/* Success Message */}
+        {successMessage && !error && !sessionMessage && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3.5 text-sm text-emerald-800">
+            {successMessage}
+          </div>
+        )}
+
+        {/* Error / Session Expired Message */}
+        {(error || sessionMessage) && (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-3.5 text-sm text-red-800">
+            {error || sessionMessage}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Role Selection */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-2">
+              Sign in as
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {ROLE_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = formData.userType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      setFormData((prev) => ({ ...prev, userType: opt.value }));
+                      setError('');
+                    }}
+                    className={`min-h-[44px] flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                      active
+                        ? 'bg-sky-50 border-sky-600 text-sky-700'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Email */}
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">
+              Email Address
+            </label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="email"
+                name="email"
+                value={formData.email}
+                onChange={handleInputChange}
+                required
+                disabled={loading}
+                placeholder="name@hospital.com"
+                className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 disabled:bg-slate-50"
+              />
+            </div>
+          </div>
+
+          {/* Password */}
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">Password</label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                value={formData.password}
+                onChange={handleInputChange}
+                required
+                disabled={loading}
+                placeholder="Enter your password"
+                className="w-full pl-10 pr-11 py-2.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-sky-500 focus:border-sky-500 disabled:bg-slate-50"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                disabled={loading}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-sm">
+            <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                name="rememberMe"
+                checked={formData.rememberMe}
+                onChange={handleInputChange}
+                disabled={loading}
+                className="h-4 w-4 text-sky-600 border-slate-300 rounded"
+              />
+              <span>Remember me</span>
+            </label>
+
+            <Link to="/forgot-password" className="text-sky-600 hover:text-sky-700 font-medium">
+              Forgot password?
+            </Link>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full min-h-[44px] bg-sky-600 text-white py-2.5 px-4 rounded-lg font-semibold text-sm hover:bg-sky-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {loading ? (
+              <>
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span>Signing In...</span>
+              </>
+            ) : (
+              <span>Sign In</span>
+            )}
+          </button>
+        </form>
+
+        <p className="text-center text-sm text-slate-600 pt-2 border-t border-slate-100">
+          Don&apos;t have an account?{' '}
+          <Link to="/signup" className="font-semibold text-sky-600 hover:text-sky-700">
+            Create an account
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
 };
 
 export default Login;
