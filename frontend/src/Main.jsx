@@ -2,8 +2,8 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
-import { initFrontendSentry } from './config/sentry'
-import { loadPlausibleScript } from './utils/analytics'
+import { initFrontendSentry } from './config/sentry.js'
+import { loadPlausibleScript } from './utils/analytics.js'
 import './index.css'
 
 initFrontendSentry()
